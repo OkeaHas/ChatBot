@@ -56,6 +56,57 @@ function needsBuild() {
 
 ensureDependencies();
 
+// Semua route API yang ada di app/api harus muncul di manifest build.
+function expectedApiRoutes() {
+  const apiDir = path.join(root, 'app', 'api');
+  const appDir = path.join(root, 'app');
+  const routes = [];
+  if (!fs.existsSync(apiDir)) return routes;
+  const stack = [apiDir];
+  while (stack.length > 0) {
+    const dir = stack.pop();
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) stack.push(full);
+      else if (entry.name === 'route.ts' || entry.name === 'route.js') {
+        const rel = path.relative(appDir, full).split(path.sep).join('/');
+        routes.push('/' + rel.replace(/\/route\.(ts|js)$/, ''));
+      }
+    }
+  }
+  return routes.sort();
+}
+
+function missingApiRoutes() {
+  const expected = expectedApiRoutes();
+  const manifestPath = path.join(root, '.next', 'server', 'app-paths-manifest.json');
+  let manifest = {};
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch {
+    return expected;
+  }
+  const keys = Object.keys(manifest).map((k) => k.replace(/\/route$/, ''));
+  const missing = expected.filter((r) => !keys.includes(r));
+
+  // Manifest bisa memuat route tapi file hasil kompilasinya hilang (build parsial).
+  for (const [route, file] of Object.entries(manifest)) {
+    if (!route.startsWith('/api/')) continue;
+    const target = path.join(root, '.next', 'server', String(file));
+    if (!fs.existsSync(target)) missing.push(`${route} (file ${file} tidak ada)`);
+  }
+  return missing;
+}
+
+function runBuild(reason) {
+  console.log(`> ${reason} — menjalankan next build...`);
+  execFileSync(
+    process.execPath,
+    [path.join(root, 'node_modules', 'next', 'dist', 'bin', 'next'), 'build', root],
+    { cwd: root, stdio: 'inherit' },
+  );
+}
+
 // Cloudflare Tunnel opsional: aktif kalau CF_TUNNEL_TOKEN diisi.
 // Panel cuma menjalankan `node server.js`, jadi cloudflared diurus dari sini.
 function cloudflaredUrl() {
@@ -113,13 +164,20 @@ function startTunnel() {
 startTunnel();
 
 if (needsBuild()) {
-  console.log('> Source lebih baru dari .next, menjalankan next build...');
-  execFileSync(
-    process.execPath,
-    [path.join(root, 'node_modules', 'next', 'dist', 'bin', 'next'), 'build', root],
-    { cwd: root, stdio: 'inherit' },
-  );
+  runBuild('Source lebih baru dari .next');
+} else {
+  const missing = missingApiRoutes();
+  if (missing.length > 0) {
+    console.log(`> .next tidak memuat route: ${missing.join(', ')} — hapus .next lalu build ulang`);
+    fs.rmSync(path.join(root, '.next'), { recursive: true, force: true });
+    runBuild('Rebuild bersih');
+  }
 }
+
+const stillMissing = missingApiRoutes();
+console.log(
+  `> route API: ${expectedApiRoutes().length}, hilang dari build: ${stillMissing.length > 0 ? stillMissing.join(', ') : 'tidak ada'}`,
+);
 
 const next = require('next');
 const app = next({ dev, hostname, port });
