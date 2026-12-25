@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   PanelLeftClose,
   PanelLeftOpen,
@@ -26,7 +27,7 @@ interface Props {
   onTogglePin: (id: string) => void;
   onRename: (id: string, title: string) => void;
   onCloseMobile: () => void;
-  user?: { nama: string; email: string } | null;
+  user?: { nama: string; email: string; role?: "admin" | "member" } | null;
   quotaText?: string;
   onLogout?: () => void;
 }
@@ -315,6 +316,15 @@ export default function Sidebar({
           {user?.email ?? "Belum login"}
         </p>
         {quotaText && <p className="mt-1 text-[11.5px] leading-relaxed text-muted">{quotaText}</p>}
+        {user?.role === "admin" && (
+          <Link
+            href="/admin"
+            onClick={onCloseMobile}
+            className="mt-2 flex h-9 w-full items-center justify-center rounded-[10px] border border-line bg-surface text-[12.5px] text-ink transition-colors hover:border-ink/25"
+          >
+            Panel admin
+          </Link>
+        )}
         {onLogout && (
           <button
             type="button"
