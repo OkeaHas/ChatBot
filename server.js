@@ -3,7 +3,7 @@ const { createServer } = require('http');
 const { parse } = require('url');
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 
 const root = __dirname;
 const dev = false;
@@ -55,6 +55,62 @@ function needsBuild() {
 }
 
 ensureDependencies();
+
+// Cloudflare Tunnel opsional: aktif kalau CF_TUNNEL_TOKEN diisi.
+// Panel cuma menjalankan `node server.js`, jadi cloudflared diurus dari sini.
+function cloudflaredUrl() {
+  const arch = process.arch === 'arm64' ? 'arm64' : 'amd64';
+  if (process.platform === 'win32') {
+    return `https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-${arch}.exe`;
+  }
+  return `https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${arch}`;
+}
+
+async function ensureCloudflared(bin) {
+  if (fs.existsSync(bin)) return;
+  console.log('> cloudflared belum ada, mengunduh...');
+  const res = await fetch(cloudflaredUrl());
+  if (!res.ok) throw new Error(`unduh cloudflared gagal: HTTP ${res.status}`);
+  fs.mkdirSync(path.dirname(bin), { recursive: true });
+  fs.writeFileSync(bin, Buffer.from(await res.arrayBuffer()));
+  fs.chmodSync(bin, 0o755);
+  console.log('> cloudflared siap:', bin);
+}
+
+function startTunnel() {
+  const token = process.env.CF_TUNNEL_TOKEN;
+  if (!token) return;
+
+  const bin = path.join(
+    root,
+    'bin',
+    process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared',
+  );
+
+  const launch = () => {
+    const child = spawn(bin, ['tunnel', '--no-autoupdate', 'run'], {
+      cwd: root,
+      env: { ...process.env, TUNNEL_TOKEN: token },
+      stdio: 'inherit',
+    });
+    child.on('error', (err) => {
+      console.error(`> cloudflared gagal jalan: ${err.message}`);
+      setTimeout(launch, 15000);
+    });
+    child.on('exit', (code, signal) => {
+      console.warn(`> cloudflared berhenti (code=${code} signal=${signal}), restart 5 detik...`);
+      setTimeout(launch, 5000);
+    });
+  };
+
+  ensureCloudflared(bin)
+    .then(launch)
+    .catch((err) => {
+      console.error(`> tunnel dilewati: ${err.message}`);
+    });
+}
+
+startTunnel();
 
 if (needsBuild()) {
   console.log('> Source lebih baru dari .next, menjalankan next build...');

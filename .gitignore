@@ -21,6 +21,9 @@
 # production
 /build
 
+# cloudflared binary (diunduh otomatis oleh server.js)
+/bin
+
 # misc
 .DS_Store
 *.pem
