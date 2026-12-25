@@ -9,8 +9,10 @@ export interface ApiUser {
 
 export interface MeResponse {
   user: ApiUser;
-  quota: { harian: number; terpakai: number };
+  quota: { harian: number; terpakai: number; bulanan: number; terpakaiBulanan: number };
   aiConfigured: boolean;
+  notice?: string;
+  maintenance?: boolean;
 }
 
 export interface ModelsResponse {

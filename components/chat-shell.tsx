@@ -73,7 +73,13 @@ export default function ChatShell() {
   const [chatError, setChatError] = useState<string | null>(null);
 
   const [user, setUser] = useState<ApiUser | null>(null);
-  const [quota, setQuota] = useState<{ harian: number; terpakai: number } | null>(null);
+  const [quota, setQuota] = useState<{
+    harian: number;
+    terpakai: number;
+    bulanan: number;
+    terpakaiBulanan: number;
+  } | null>(null);
+  const [banner, setBanner] = useState<string | null>(null);
   const [aiConfigured, setAiConfigured] = useState(false);
   const [models, setModels] = useState<ModelInfo[]>([]);
 
@@ -106,6 +112,10 @@ export default function ChatShell() {
         setUser(me.user);
         setQuota(me.quota);
         setAiConfigured(me.aiConfigured);
+        const bannerParts: string[] = [];
+        if (me.maintenance) bannerParts.push("Mode maintenance: pengiriman pesan dinonaktifkan sementara.");
+        if (me.notice) bannerParts.push(me.notice);
+        setBanner(bannerParts.length > 0 ? bannerParts.join(" ") : null);
 
         const [modelRes, convRes] = await Promise.all([
           apiJson<ModelsResponse>("/api/models").catch(() => ({ models: [], aiConfigured: me.aiConfigured })),
@@ -601,8 +611,19 @@ export default function ChatShell() {
   }, [mobileSidebarOpen]);
 
   const quotaText = useMemo(() => {
-    if (!quota || quota.harian <= 0) return undefined;
-    return `Kuota hari ini: ${quota.terpakai.toLocaleString("id-ID")} / ${quota.harian.toLocaleString("id-ID")} token`;
+    if (!quota) return undefined;
+    const parts: string[] = [];
+    if (quota.harian > 0) {
+      parts.push(
+        `hari ini ${quota.terpakai.toLocaleString("id-ID")} / ${quota.harian.toLocaleString("id-ID")}`,
+      );
+    }
+    if (quota.bulanan > 0) {
+      parts.push(
+        `bulan ini ${quota.terpakaiBulanan.toLocaleString("id-ID")} / ${quota.bulanan.toLocaleString("id-ID")}`,
+      );
+    }
+    return parts.length > 0 ? `Kuota token — ${parts.join(" · ")}` : undefined;
   }, [quota]);
 
   if (!ready) {
@@ -691,6 +712,15 @@ export default function ChatShell() {
           hasConversation={Boolean(activeConv)}
           menuButtonRef={menuButtonRef}
         />
+
+        {banner && (
+          <div
+            role="status"
+            className="border-b border-line bg-surface2 px-3 py-2 text-[12.5px] leading-relaxed text-ink sm:px-4"
+          >
+            {banner}
+          </div>
+        )}
 
         {activeConv ? (
           <>

@@ -81,3 +81,27 @@ export interface AdminLogRow {
   detail: string;
   createdAt: string;
 }
+
+export interface AppSettings {
+  defaultKuotaHarian: number;
+  defaultKuotaBulanan: number;
+  batasLampiran: number;
+  batasPesanMenit: number;
+  pengumuman: string;
+  maintenance: boolean;
+}
+
+export interface AdminModel {
+  id: string;
+  label: string;
+  owner: string;
+  contextWindow: number;
+  maxOutput: number;
+  vision: boolean;
+  tools: boolean;
+  reasoning: boolean;
+  note: string;
+  aktif: boolean;
+  urutan: number;
+  biayaBobot: number;
+}

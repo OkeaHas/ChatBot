@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { hashPassword } from "./crypto";
 import { exec, one, rows } from "./db";
+import { getSettings } from "./settings";
 import type {
   AdminLogRow,
   AdminStats,
@@ -37,11 +38,11 @@ interface UserRow {
 const USER_SELECT = `
   SELECT u.id, u.email, u.nama, u.role, u.status, u.kuota_harian, u.kuota_bulanan,
          u.last_login, u.created_at,
-         (SELECT COALESCE(SUM(g.prompt_tokens + g.completion_tokens), 0)
-            FROM usage_logs g
+         (SELECT COALESCE(SUM((g.prompt_tokens + g.completion_tokens) * COALESCE(m.biaya_bobot, 1)), 0)
+            FROM usage_logs g LEFT JOIN models m ON m.id = g.model
            WHERE g.user_id = u.id AND DATE(g.created_at) = CURDATE()) AS terpakai_harian,
-         (SELECT COALESCE(SUM(g.prompt_tokens + g.completion_tokens), 0)
-            FROM usage_logs g
+         (SELECT COALESCE(SUM((g.prompt_tokens + g.completion_tokens) * COALESCE(m.biaya_bobot, 1)), 0)
+            FROM usage_logs g LEFT JOIN models m ON m.id = g.model
            WHERE g.user_id = u.id AND g.created_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')) AS terpakai_bulanan,
          (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > NOW()) AS sesi_aktif
     FROM users u
@@ -158,10 +159,10 @@ export async function getStats(): Promise<AdminStats> {
   const near = await one<{ n: string | number }>(
     `SELECT COUNT(*) AS n
        FROM users u
-       JOIN (SELECT user_id, SUM(prompt_tokens + completion_tokens) AS total_tokens
-               FROM usage_logs
-              WHERE DATE(created_at) = CURDATE()
-              GROUP BY user_id) g ON g.user_id = u.id
+       JOIN (SELECT g.user_id, SUM((g.prompt_tokens + g.completion_tokens) * COALESCE(m.biaya_bobot, 1)) AS total_tokens
+               FROM usage_logs g LEFT JOIN models m ON m.id = g.model
+              WHERE DATE(g.created_at) = CURDATE()
+              GROUP BY g.user_id) g ON g.user_id = u.id
       WHERE u.status = 'aktif' AND u.kuota_harian > 0 AND g.total_tokens >= u.kuota_harian * 0.8`,
   );
 
@@ -199,9 +200,16 @@ export async function createUser(
   const nama = String(input.nama ?? "").trim().slice(0, 120);
   const role = normalizeRole(input.role) ?? "member";
   const status = normalizeStatus(input.status) ?? "aktif";
-  const kuotaHarian = input.kuotaHarian === undefined ? 200_000 : normalizeKuota(input.kuotaHarian);
+  const defaults =
+    input.kuotaHarian === undefined || input.kuotaBulanan === undefined ? await getSettings() : null;
+  const kuotaHarian =
+    input.kuotaHarian === undefined
+      ? defaults!.defaultKuotaHarian
+      : normalizeKuota(input.kuotaHarian);
   const kuotaBulanan =
-    input.kuotaBulanan === undefined ? 3_000_000 : normalizeKuota(input.kuotaBulanan);
+    input.kuotaBulanan === undefined
+      ? defaults!.defaultKuotaBulanan
+      : normalizeKuota(input.kuotaBulanan);
 
   const rawPassword = String(input.password ?? "").trim();
   if (rawPassword && rawPassword.length < 8) {

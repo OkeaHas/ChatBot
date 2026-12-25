@@ -299,19 +299,44 @@ export async function addUsage(data: {
 
 export async function tokensUsedToday(userId: number): Promise<number> {
   const row = await one<{ total: string | number | null }>(
-    `SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS total
-       FROM usage_logs WHERE user_id = ? AND DATE(created_at) = CURDATE()`,
+    `SELECT COALESCE(SUM((g.prompt_tokens + g.completion_tokens) * COALESCE(m.biaya_bobot, 1)), 0) AS total
+       FROM usage_logs g LEFT JOIN models m ON m.id = g.model
+      WHERE g.user_id = ? AND DATE(g.created_at) = CURDATE()`,
     [userId],
   );
   return Number(row?.total ?? 0);
 }
 
-export async function getQuota(userId: number): Promise<{ harian: number; terpakai: number }> {
-  const user = await one<{ kuota_harian: number }>(
-    `SELECT kuota_harian FROM users WHERE id = ? LIMIT 1`,
+export async function tokensUsedMonth(userId: number): Promise<number> {
+  const row = await one<{ total: string | number | null }>(
+    `SELECT COALESCE(SUM((g.prompt_tokens + g.completion_tokens) * COALESCE(m.biaya_bobot, 1)), 0) AS total
+       FROM usage_logs g LEFT JOIN models m ON m.id = g.model
+      WHERE g.user_id = ? AND g.created_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')`,
     [userId],
   );
-  return { harian: Number(user?.kuota_harian ?? 0), terpakai: await tokensUsedToday(userId) };
+  return Number(row?.total ?? 0);
+}
+
+export async function getQuota(userId: number): Promise<{
+  harian: number;
+  terpakai: number;
+  bulanan: number;
+  terpakaiBulanan: number;
+}> {
+  const user = await one<{ kuota_harian: number; kuota_bulanan: number }>(
+    `SELECT kuota_harian, kuota_bulanan FROM users WHERE id = ? LIMIT 1`,
+    [userId],
+  );
+  const [terpakai, terpakaiBulanan] = await Promise.all([
+    tokensUsedToday(userId),
+    tokensUsedMonth(userId),
+  ]);
+  return {
+    harian: Number(user?.kuota_harian ?? 0),
+    terpakai,
+    bulanan: Number(user?.kuota_bulanan ?? 0),
+    terpakaiBulanan,
+  };
 }
 
 export async function listModels(): Promise<

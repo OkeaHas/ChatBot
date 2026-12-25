@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import ModelsPanel from "./models-panel";
+import SettingsPanel from "./settings-panel";
 import UsagePanel from "./usage-panel";
 import {
   ArrowLeft,
@@ -107,7 +109,7 @@ export default function AdminPanel({
   const [reloadKey, setReloadKey] = useState(0);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [actionBusy, setActionBusy] = useState(false);
-  const [tab, setTab] = useState<"anggota" | "pemakaian">("anggota");
+  const [tab, setTab] = useState<"anggota" | "pemakaian" | "model" | "pengaturan">("anggota");
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query), 300);
@@ -235,6 +237,8 @@ export default function AdminPanel({
               [
                 { id: "anggota", label: "Anggota" },
                 { id: "pemakaian", label: "Pemakaian" },
+                { id: "model", label: "Model" },
+                { id: "pengaturan", label: "Pengaturan" },
               ] as const
             ).map((t) => (
               <button
@@ -493,6 +497,8 @@ export default function AdminPanel({
           )}
 
           {tab === "pemakaian" && <UsagePanel />}
+          {tab === "model" && <ModelsPanel />}
+          {tab === "pengaturan" && <SettingsPanel />}
         </div>
       </main>
 

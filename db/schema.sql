@@ -102,6 +102,9 @@ CREATE TABLE IF NOT EXISTS settings (
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Bobot biaya per model untuk kuota: token * biaya_bobot dihitung ke kuota anggota.
+ALTER TABLE models ADD COLUMN IF NOT EXISTS biaya_bobot DECIMAL(4,1) NOT NULL DEFAULT 1.0;
+
 -- Jejak aksi admin (tanpa FK: log tetap ada walau akun admin dihapus).
 CREATE TABLE IF NOT EXISTS admin_logs (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

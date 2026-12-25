@@ -8,6 +8,8 @@ import {
   streamCompletion,
   type ChatTurn,
 } from "@/src/server/router";
+import { checkRateLimit } from "@/src/server/rate-limit";
+import { getSettings } from "@/src/server/settings";
 import type { Attachment } from "@/lib/types";
 
 interface ChatBody {
@@ -33,13 +35,37 @@ export async function POST(request: Request) {
 
   const regenerate = Boolean(body.regenerate);
   const content = (body.content ?? "").trim();
-  const attachments = Array.isArray(body.attachments) ? body.attachments.slice(0, 8) : [];
+  const settings = await getSettings();
+  if (settings.maintenance) {
+    return NextResponse.json(
+      { error: "DSChat sedang maintenance. Coba lagi beberapa saat lagi." },
+      { status: 503 },
+    );
+  }
+
+  const attachments = Array.isArray(body.attachments)
+    ? body.attachments.slice(0, Math.max(0, settings.batasLampiran))
+    : [];
 
   const quota = await store.getQuota(user.id);
   if (quota.harian > 0 && quota.terpakai >= quota.harian) {
     return NextResponse.json(
       { error: "Kuota harian habis. Coba lagi besok atau hubungi admin." },
       { status: 429 },
+    );
+  }
+  if (quota.bulanan > 0 && quota.terpakaiBulanan >= quota.bulanan) {
+    return NextResponse.json(
+      { error: "Kuota bulanan habis. Hubungi admin untuk menambah kuota." },
+      { status: 429 },
+    );
+  }
+
+  const rate = checkRateLimit(user.id, settings.batasPesanMenit);
+  if (!rate.ok) {
+    return NextResponse.json(
+      { error: `Terlalu cepat mengirim pesan. Coba lagi dalam ${rate.retryAfter} detik.` },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfter) } },
     );
   }
 
