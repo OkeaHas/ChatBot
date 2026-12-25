@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { AdminError, resetPassword } from "@/src/server/admin-store";
+import { AdminError, logAdmin, resetPassword } from "@/src/server/admin-store";
 import { adminGuard, dbFail, originFail } from "@/src/server/http";
 
 interface Ctx {
@@ -20,6 +20,10 @@ export async function POST(request: Request, { params }: Ctx) {
 
   try {
     const result = await resetPassword(userId);
+    await logAdmin(guard.user, "user.password_reset", {
+      targetType: "user",
+      targetId: userId,
+    });
     return NextResponse.json(result);
   } catch (err) {
     if (err instanceof AdminError) {

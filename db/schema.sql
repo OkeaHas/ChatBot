@@ -101,3 +101,17 @@ CREATE TABLE IF NOT EXISTS settings (
   v TEXT NULL,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Jejak aksi admin (tanpa FK: log tetap ada walau akun admin dihapus).
+CREATE TABLE IF NOT EXISTS admin_logs (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  admin_id BIGINT UNSIGNED NOT NULL,
+  admin_email VARCHAR(190) NOT NULL DEFAULT '',
+  aksi VARCHAR(64) NOT NULL,
+  target_type VARCHAR(32) NOT NULL DEFAULT '',
+  target_id VARCHAR(64) NULL,
+  detail VARCHAR(500) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_admin_logs_created (created_at),
+  KEY idx_admin_logs_admin (admin_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

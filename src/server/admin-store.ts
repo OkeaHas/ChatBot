@@ -1,9 +1,19 @@
 import { randomBytes } from "node:crypto";
 import { hashPassword } from "./crypto";
 import { exec, one, rows } from "./db";
-import type { AdminStats, AdminUser, UserRole, UserStatus } from "@/lib/admin-types";
+import type {
+  AdminLogRow,
+  AdminStats,
+  AdminUser,
+  UsageByModel,
+  UsageDaily,
+  UsageLogRow,
+  UsageSummary,
+  UserRole,
+  UserStatus,
+} from "@/lib/admin-types";
 
-export type { AdminStats, AdminUser, UserRole, UserStatus };
+export type { AdminLogRow, AdminStats, AdminUser, UserRole, UserStatus };
 
 export class AdminError extends Error {}
 
@@ -281,4 +291,223 @@ export async function revokeSessions(id: number): Promise<number> {
   if (!exists) throw new AdminError("Anggota tidak ditemukan.");
   const res = await exec(`DELETE FROM sessions WHERE user_id = ?`, [id]);
   return res.affectedRows;
+}
+
+// ---------- log aktivitas admin ----------
+
+export async function logAdmin(
+  admin: { id: number; email: string },
+  aksi: string,
+  opts: { targetType?: string; targetId?: string | number | null; detail?: string } = {},
+): Promise<void> {
+  try {
+    await exec(
+      `INSERT INTO admin_logs (admin_id, admin_email, aksi, target_type, target_id, detail)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        admin.id,
+        admin.email.slice(0, 190),
+        aksi.slice(0, 64),
+        (opts.targetType ?? "").slice(0, 32),
+        opts.targetId === undefined || opts.targetId === null ? null : String(opts.targetId).slice(0, 64),
+        (opts.detail ?? "").slice(0, 500),
+      ],
+    );
+  } catch (err) {
+    // Log tidak boleh menggagalkan aksi utama.
+    console.warn("admin_logs gagal ditulis:", err instanceof Error ? err.message : err);
+  }
+}
+
+export async function listAdminLogs(limit = 100): Promise<AdminLogRow[]> {
+  const n = Math.max(1, Math.min(500, Math.floor(limit)));
+  const list = await rows<{
+    id: number;
+    admin_email: string;
+    aksi: string;
+    target_type: string;
+    target_id: string | null;
+    detail: string;
+    created_at: string;
+  }>(
+    `SELECT id, admin_email, aksi, target_type, target_id, detail, created_at
+       FROM admin_logs ORDER BY id DESC LIMIT ?`,
+    [n],
+  );
+  return list.map((r) => ({
+    id: String(r.id),
+    adminEmail: r.admin_email,
+    aksi: r.aksi,
+    targetType: r.target_type,
+    targetId: r.target_id,
+    detail: r.detail,
+    createdAt: r.created_at,
+  }));
+}
+
+// ---------- pemakaian (usage_logs) ----------
+
+export interface UsageFilter {
+  userId?: number | null;
+  model?: string | null;
+  from?: string | null;
+  to?: string | null;
+  status?: string | null;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function usageWhere(filter: UsageFilter): { clause: string; params: unknown[] } {
+  const where: string[] = [];
+  const params: unknown[] = [];
+
+  if (filter.userId && Number.isInteger(filter.userId) && filter.userId > 0) {
+    where.push("g.user_id = ?");
+    params.push(filter.userId);
+  }
+  const model = (filter.model ?? "").trim().slice(0, 128);
+  if (model) {
+    where.push("g.model = ?");
+    params.push(model);
+  }
+  if (filter.status === "error" || filter.status === "ok" || filter.status === "stopped") {
+    where.push("g.status = ?");
+    params.push(filter.status);
+  }
+  if (filter.from && DATE_RE.test(filter.from)) {
+    where.push("g.created_at >= ?");
+    params.push(`${filter.from} 00:00:00`);
+  }
+  if (filter.to && DATE_RE.test(filter.to)) {
+    where.push("g.created_at < DATE_ADD(?, INTERVAL 1 DAY)");
+    params.push(`${filter.to} 00:00:00`);
+  }
+
+  return {
+    clause: where.length > 0 ? `WHERE ${where.join(" AND ")}` : "",
+    params,
+  };
+}
+
+export async function listUsage(
+  filter: UsageFilter,
+  limit = 200,
+): Promise<{ logs: UsageLogRow[]; ringkasan: UsageSummary; harian: UsageDaily[]; perModel: UsageByModel[]; models: string[] }> {
+  const { clause, params } = usageWhere(filter);
+  const n = Math.max(1, Math.min(5000, Math.floor(limit)));
+
+  const fromJoin = `FROM usage_logs g JOIN users u ON u.id = g.user_id ${clause}`;
+
+  const logRows = await rows<{
+    id: number;
+    user_id: number;
+    email: string;
+    nama: string;
+    conversation_id: number | null;
+    model: string | null;
+    prompt_tokens: number;
+    completion_tokens: number;
+    ms: number;
+    status: string;
+    created_at: string;
+  }>(
+    `SELECT g.id, g.user_id, u.email, u.nama, g.conversation_id, g.model,
+            g.prompt_tokens, g.completion_tokens, g.ms, g.status, g.created_at
+       ${fromJoin}
+      ORDER BY g.id DESC LIMIT ?`,
+    [...params, n],
+  );
+
+  const sum = await one<{
+    request: string | number;
+    prompt_t: string | number;
+    completion_t: string | number;
+    avg_ms: string | number;
+    errors: string | number;
+  }>(
+    `SELECT COUNT(*) AS request,
+            COALESCE(SUM(g.prompt_tokens), 0) AS prompt_t,
+            COALESCE(SUM(g.completion_tokens), 0) AS completion_t,
+            COALESCE(ROUND(AVG(g.ms)), 0) AS avg_ms,
+            COALESCE(SUM(CASE WHEN g.status = 'error' THEN 1 ELSE 0 END), 0) AS errors
+       ${fromJoin}`,
+    params,
+  );
+
+  const daily = await rows<{ tanggal: string; request: string | number; token: string | number; errors: string | number }>(
+    `SELECT DATE(g.created_at) AS tanggal, COUNT(*) AS request,
+            COALESCE(SUM(g.prompt_tokens + g.completion_tokens), 0) AS token,
+            COALESCE(SUM(CASE WHEN g.status = 'error' THEN 1 ELSE 0 END), 0) AS errors
+       ${fromJoin}
+      GROUP BY DATE(g.created_at)
+      ORDER BY tanggal ASC LIMIT 120`,
+    params,
+  );
+
+  const byModel = await rows<{ model: string | null; request: string | number; token: string | number }>(
+    `SELECT g.model AS model, COUNT(*) AS request,
+            COALESCE(SUM(g.prompt_tokens + g.completion_tokens), 0) AS token
+       ${fromJoin}
+      GROUP BY g.model
+      ORDER BY token DESC LIMIT 12`,
+    params,
+  );
+
+  const modelList = await rows<{ model: string }>(
+    `SELECT DISTINCT model FROM usage_logs WHERE model IS NOT NULL AND model <> '' ORDER BY model LIMIT 100`,
+  );
+
+  return {
+    logs: logRows.map((r) => ({
+      id: String(r.id),
+      userId: String(r.user_id),
+      userEmail: r.email,
+      userName: r.nama,
+      conversationId: r.conversation_id === null ? null : String(r.conversation_id),
+      model: r.model ?? "",
+      promptTokens: Number(r.prompt_tokens),
+      completionTokens: Number(r.completion_tokens),
+      totalTokens: Number(r.prompt_tokens) + Number(r.completion_tokens),
+      ms: Number(r.ms),
+      status: r.status,
+      createdAt: r.created_at,
+    })),
+    ringkasan: {
+      request: Number(sum?.request ?? 0),
+      token: Number(sum?.prompt_t ?? 0) + Number(sum?.completion_t ?? 0),
+      promptToken: Number(sum?.prompt_t ?? 0),
+      completionToken: Number(sum?.completion_t ?? 0),
+      avgMs: Number(sum?.avg_ms ?? 0),
+      errors: Number(sum?.errors ?? 0),
+    },
+    harian: daily.map((d) => ({
+      tanggal: d.tanggal,
+      request: Number(d.request),
+      token: Number(d.token),
+      errors: Number(d.errors),
+    })),
+    perModel: byModel.map((m) => ({
+      model: m.model ?? "",
+      request: Number(m.request),
+      token: Number(m.token),
+    })),
+    models: modelList.map((m) => m.model),
+  };
+}
+
+export function usageCsv(logs: UsageLogRow[]): string {
+  const head = ["id", "waktu", "email", "nama", "model", "prompt_tokens", "completion_tokens", "total_tokens", "ms", "status"];
+  const esc = (v: string | number) => {
+    const s = String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lines = [head.join(",")];
+  for (const l of logs) {
+    lines.push(
+      [l.id, l.createdAt, l.userEmail, l.userName, l.model, l.promptTokens, l.completionTokens, l.totalTokens, l.ms, l.status]
+        .map(esc)
+        .join(","),
+    );
+  }
+  return lines.join("\r\n");
 }

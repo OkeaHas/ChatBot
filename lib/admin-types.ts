@@ -34,3 +34,50 @@ export interface AdminCredential {
   password: string;
   label: string;
 }
+
+export interface UsageLogRow {
+  id: string;
+  userId: string;
+  userEmail: string;
+  userName: string;
+  conversationId: string | null;
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  ms: number;
+  status: string;
+  createdAt: string;
+}
+
+export interface UsageSummary {
+  request: number;
+  token: number;
+  promptToken: number;
+  completionToken: number;
+  avgMs: number;
+  errors: number;
+}
+
+export interface UsageDaily {
+  tanggal: string;
+  token: number;
+  request: number;
+  errors: number;
+}
+
+export interface UsageByModel {
+  model: string;
+  token: number;
+  request: number;
+}
+
+export interface AdminLogRow {
+  id: string;
+  adminEmail: string;
+  aksi: string;
+  targetType: string;
+  targetId: string | null;
+  detail: string;
+  createdAt: string;
+}

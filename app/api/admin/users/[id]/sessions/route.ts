@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { AdminError, revokeSessions } from "@/src/server/admin-store";
+import { AdminError, logAdmin, revokeSessions } from "@/src/server/admin-store";
 import { adminGuard, dbFail, originFail } from "@/src/server/http";
 
 interface Ctx {
@@ -20,6 +20,11 @@ export async function DELETE(request: Request, { params }: Ctx) {
 
   try {
     const dihapus = await revokeSessions(userId);
+    await logAdmin(guard.user, "user.sessions_revoke", {
+      targetType: "user",
+      targetId: userId,
+      detail: `${dihapus} sesi dicabut`,
+    });
     return NextResponse.json({ ok: true, dihapus });
   } catch (err) {
     if (err instanceof AdminError) {

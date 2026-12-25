@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import UsagePanel from "./usage-panel";
 import {
   ArrowLeft,
   Copy,
@@ -106,6 +107,7 @@ export default function AdminPanel({
   const [reloadKey, setReloadKey] = useState(0);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const [tab, setTab] = useState<"anggota" | "pemakaian">("anggota");
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query), 300);
@@ -228,6 +230,30 @@ export default function AdminPanel({
             </button>
           </div>
 
+          <div role="tablist" aria-label="Bagian panel admin" className="mt-4 flex gap-1">
+            {(
+              [
+                { id: "anggota", label: "Anggota" },
+                { id: "pemakaian", label: "Pemakaian" },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={`h-9 rounded-[10px] px-3 text-[13px] transition-colors ${
+                  tab === t.id
+                    ? "border border-line bg-surface2 font-medium text-ink"
+                    : "border border-transparent text-muted hover:text-ink"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
           {credential && (
             <div className="mt-4 rounded-[16px] border border-accent/40 bg-accent/10 p-4">
               <div className="flex items-start justify-between gap-3">
@@ -277,6 +303,8 @@ export default function AdminPanel({
             </p>
           )}
 
+          {tab === "anggota" && (
+            <>
           <section className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               label="Anggota"
@@ -461,6 +489,10 @@ export default function AdminPanel({
             Kuota 0 artinya tanpa batas. Reset password dan paksa logout langsung mengakhiri sesi
             anggota di semua perangkat.
           </p>
+            </>
+          )}
+
+          {tab === "pemakaian" && <UsagePanel />}
         </div>
       </main>
 

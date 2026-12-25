@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { AdminError, createUser, listUsers } from "@/src/server/admin-store";
+import { AdminError, createUser, listUsers, logAdmin } from "@/src/server/admin-store";
 import { adminGuard, dbFail, originFail } from "@/src/server/http";
 
 export async function GET(request: Request) {
@@ -36,6 +36,11 @@ export async function POST(request: Request) {
 
   try {
     const result = await createUser(body);
+    await logAdmin(guard.user, "user.create", {
+      targetType: "user",
+      targetId: result.user.id,
+      detail: `${result.user.email} role=${result.user.role} status=${result.user.status} kuota=${result.user.kuotaHarian}/${result.user.kuotaBulanan}`,
+    });
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     if (err instanceof AdminError) {

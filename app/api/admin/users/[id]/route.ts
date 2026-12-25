@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { AdminError, updateUser } from "@/src/server/admin-store";
+import { AdminError, logAdmin, updateUser } from "@/src/server/admin-store";
 import { adminGuard, dbFail, originFail } from "@/src/server/http";
 
 interface Ctx {
@@ -45,6 +45,15 @@ export async function PATCH(request: Request, { params }: Ctx) {
 
   try {
     const user = await updateUser(userId, body);
+    const changes = Object.entries(body)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => `${key}=${String(value).slice(0, 40)}`)
+      .join(" ");
+    await logAdmin(guard.user, "user.update", {
+      targetType: "user",
+      targetId: userId,
+      detail: `${user.email} ${changes}`,
+    });
     return NextResponse.json({ user });
   } catch (err) {
     if (err instanceof AdminError) {
