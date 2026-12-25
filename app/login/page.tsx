@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -40,12 +41,14 @@ export default function LoginPage() {
         className="glass-surface w-full max-w-sm rounded-[16px] border border-line bg-surface p-5"
       >
         <div className="flex items-center gap-2.5">
-          <span
-            className="grid h-9 w-9 place-items-center rounded-[8px] bg-ink text-[11px] font-bold tracking-tight text-bg"
-            aria-hidden="true"
-          >
-            DSC
-          </span>
+          <Image
+            src="/logo-dsc.png"
+            alt="Logo Developer Student Club"
+            width={36}
+            height={36}
+            priority
+            className="h-9 w-9 shrink-0 rounded-[8px] object-contain"
+          />
           <div>
             <h1 className="text-[16px] font-semibold tracking-tight text-ink">Masuk ke DSChat</h1>
             <p className="text-[12px] text-muted">Ruang kerja AI Developer Student Club</p>

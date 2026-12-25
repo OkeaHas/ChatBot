@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   PanelLeftClose,
   PanelLeftOpen,
@@ -100,12 +101,13 @@ export default function Sidebar({
   if (collapsed && !mobile) {
     return (
       <aside className="flex h-full w-[60px] shrink-0 flex-col items-center gap-2 border-r border-line bg-surface py-3">
-        <span
-          className="grid h-8 w-8 place-items-center rounded-[8px] bg-ink text-[10px] font-bold tracking-tight text-bg"
-          aria-hidden="true"
-        >
-          DSC
-        </span>
+        <Image
+          src="/logo-dsc.png"
+          alt="Logo Developer Student Club"
+          width={32}
+          height={32}
+          className="h-8 w-8 shrink-0 rounded-[8px] object-contain"
+        />
         <button
           type="button"
           onClick={onNewChat}
@@ -155,12 +157,13 @@ export default function Sidebar({
     >
       <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-ink text-[10px] font-bold tracking-tight text-bg"
-            aria-hidden="true"
-          >
-            DSC
-          </span>
+          <Image
+            src="/logo-dsc.png"
+            alt="Logo Developer Student Club"
+            width={32}
+            height={32}
+            className="h-8 w-8 shrink-0 rounded-[8px] object-contain"
+          />
           <span className="truncate text-[15px] font-semibold tracking-tight">DSChat</span>
         </div>
         {mobile ? (

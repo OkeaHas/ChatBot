@@ -47,7 +47,7 @@ Alasan aksen: satu warna dipakai di momen kunci saja (kirim, aktif, fokus), sisa
 
 ## Motif identitas
 
-- Tanda teks "DSChat" dengan kotak "DSC" monokrom di sidebar.
+- Logo resmi DSC (`public/logo-dsc.png`, dari `dsc/assets/logo-dsc.png`) sebagai ikon aplikasi + favicon (`app/icon.png`, `app/apple-icon.png`, `app/favicon.ico`) dan di samping tulisan "DSChat" di sidebar, login, dan register.
 - Pesan asisten memakai kartu bergaris (surface + border), pesan user memakai bubble `--surface-2` rata kanan. Pola ini konsisten di semua layar.
 
 ## Tema
