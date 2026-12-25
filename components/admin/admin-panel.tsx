@@ -5,8 +5,10 @@ import { useCallback, useEffect, useState } from "react";
 import ModelsPanel from "./models-panel";
 import SettingsPanel from "./settings-panel";
 import UsagePanel from "./usage-panel";
+import WhitelistCard from "./whitelist-card";
 import {
   ArrowLeft,
+  Check,
   Copy,
   KeyRound,
   LogOut,
@@ -167,6 +169,28 @@ export default function AdminPanel({
       refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal mencabut sesi.");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function setStatus(u: AdminUser, status: "aktif" | "blokir") {
+    if (status === "blokir" && !window.confirm(`Tolak pendaftaran ${u.email}?`)) return;
+    setActionBusy(true);
+    setError(null);
+    try {
+      await apiJson<{ user: AdminUser }>(`/api/admin/users/${u.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      setNotice(
+        status === "aktif"
+          ? `${u.email} disetujui. Sekarang bisa login.`
+          : `Pendaftaran ${u.email} ditolak.`,
+      );
+      refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal mengubah status.");
     } finally {
       setActionBusy(false);
     }
@@ -451,6 +475,30 @@ export default function AdminPanel({
                       <td className="px-3 py-3 text-[12.5px] text-muted">{fmtWaktu(u.lastLogin)}</td>
                       <td className="px-3 py-3">
                         <div className="flex items-center justify-end gap-1">
+                          {u.status === "pending" && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setStatus(u, "aktif")}
+                                disabled={actionBusy}
+                                aria-label={`Setujui ${u.email}`}
+                                title="Setujui pendaftaran"
+                                className="flex h-8 w-8 items-center justify-center rounded-[8px] text-accent transition-colors hover:bg-accent/10 disabled:opacity-40"
+                              >
+                                <Check size={15} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setStatus(u, "blokir")}
+                                disabled={actionBusy}
+                                aria-label={`Tolak ${u.email}`}
+                                title="Tolak pendaftaran"
+                                className="flex h-8 w-8 items-center justify-center rounded-[8px] text-muted transition-colors hover:bg-surface2 hover:text-ink disabled:opacity-40"
+                              >
+                                <X size={15} aria-hidden="true" />
+                              </button>
+                            </>
+                          )}
                           <button
                             type="button"
                             onClick={() => setDialog({ mode: "edit", user: u })}
@@ -493,6 +541,7 @@ export default function AdminPanel({
             Kuota 0 artinya tanpa batas. Reset password dan paksa logout langsung mengakhiri sesi
             anggota di semua perangkat.
           </p>
+          <WhitelistCard />
             </>
           )}
 

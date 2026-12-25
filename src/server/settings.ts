@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   batasPesanMenit: 20,
   pengumuman: "",
   maintenance: false,
+  domainDaftar: "ac.id",
 };
 
 const KEY_MAP: Record<keyof AppSettings, string> = {
@@ -19,6 +20,7 @@ const KEY_MAP: Record<keyof AppSettings, string> = {
   batasPesanMenit: "batas_pesan_menit",
   pengumuman: "pengumuman",
   maintenance: "maintenance",
+  domainDaftar: "domain_daftar",
 };
 
 const MAX_KUOTA = 1_000_000_000;
@@ -49,7 +51,33 @@ export function normalizeSettings(input: Partial<Record<keyof AppSettings, unkno
   if (input.maintenance !== undefined) {
     out.maintenance = Boolean(input.maintenance);
   }
+  if (input.domainDaftar !== undefined) {
+    out.domainDaftar = normalizeDomains(input.domainDaftar);
+  }
   return out;
+}
+
+// "ac.id, gmail.com" -> "ac.id, gmail.com". Kosong = semua domain boleh daftar.
+export function normalizeDomains(value: unknown): string {
+  const parts = String(value ?? "")
+    .toLowerCase()
+    .split(/[\s,;]+/)
+    .map((d) => d.trim().replace(/^[@*.]+/, "").replace(/\.+$/, ""))
+    .filter((d) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d));
+  const unique = [...new Set(parts)];
+  return unique.join(", ").slice(0, 500);
+}
+
+// Domain email dianggap cocok kalau sama persis atau subdomain (mis. "ac.id" cocok untuk "kampus.ac.id").
+export function domainAllowed(email: string, domainList: string): boolean {
+  const domains = normalizeDomains(domainList)
+    .split(",")
+    .map((d) => d.trim())
+    .filter(Boolean);
+  if (domains.length === 0) return true;
+  const domain = email.slice(email.lastIndexOf("@") + 1).toLowerCase();
+  if (!domain) return false;
+  return domains.some((d) => domain === d || domain.endsWith(`.${d}`));
 }
 
 function parseSettings(map: Map<string, string>): AppSettings {
@@ -61,6 +89,7 @@ function parseSettings(map: Map<string, string>): AppSettings {
       batasPesanMenit: map.get(KEY_MAP.batasPesanMenit),
       pengumuman: map.get(KEY_MAP.pengumuman),
       maintenance: map.get(KEY_MAP.maintenance) === "1",
+      domainDaftar: map.get(KEY_MAP.domainDaftar),
     },
     DEFAULT_SETTINGS,
   );
@@ -88,6 +117,7 @@ export async function saveSettings(patch: Partial<Record<keyof AppSettings, unkn
     [KEY_MAP.batasPesanMenit, String(next.batasPesanMenit)],
     [KEY_MAP.pengumuman, next.pengumuman],
     [KEY_MAP.maintenance, next.maintenance ? "1" : "0"],
+    [KEY_MAP.domainDaftar, next.domainDaftar],
   ];
   for (const [k, v] of entries) {
     await exec(

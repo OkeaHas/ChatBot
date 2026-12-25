@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -98,8 +99,10 @@ export default function LoginPage() {
         </button>
 
         <p className="mt-3 text-[12px] leading-relaxed text-muted">
-          Akun dibuat oleh pengurus DSC (whitelist email kampus). Lupa password? Minta reset ke
-          admin.
+          Lupa password? Minta reset ke admin. Belum punya akun?{" "}
+          <Link href="/register" className="font-medium text-ink underline underline-offset-2">
+            Daftar
+          </Link>
         </p>
       </form>
     </main>

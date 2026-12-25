@@ -39,6 +39,13 @@ const AKSI_LABEL: Record<string, string> = {
   "user.update": "Ubah anggota",
   "user.password_reset": "Reset password",
   "user.sessions_revoke": "Cabut sesi",
+  "user.approve": "Setujui anggota",
+  "user.reject": "Tolak anggota",
+  "whitelist.add": "Tambah whitelist",
+  "whitelist.remove": "Hapus whitelist",
+  "model.update": "Ubah model",
+  "model.sync": "Sync model",
+  "settings.update": "Ubah pengaturan",
 };
 
 interface UsageResponse {

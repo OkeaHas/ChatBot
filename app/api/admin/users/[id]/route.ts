@@ -45,11 +45,17 @@ export async function PATCH(request: Request, { params }: Ctx) {
 
   try {
     const user = await updateUser(userId, body);
-    const changes = Object.entries(body)
-      .filter(([, value]) => value !== undefined)
-      .map(([key, value]) => `${key}=${String(value).slice(0, 40)}`)
-      .join(" ");
-    await logAdmin(guard.user, "user.update", {
+    const defined = Object.entries(body).filter(([, value]) => value !== undefined);
+    const changes = defined.map(([key, value]) => `${key}=${String(value).slice(0, 40)}`).join(" ");
+    const onlyStatus = defined.length === 1 && defined[0][0] === "status";
+    const aksi = onlyStatus
+      ? user.status === "aktif"
+        ? "user.approve"
+        : user.status === "blokir"
+          ? "user.reject"
+          : "user.update"
+      : "user.update";
+    await logAdmin(guard.user, aksi, {
       targetType: "user",
       targetId: userId,
       detail: `${user.email} ${changes}`,

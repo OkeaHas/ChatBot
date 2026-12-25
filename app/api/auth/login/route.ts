@@ -33,8 +33,20 @@ export async function POST(request: Request) {
       [email],
     );
 
-    if (!user || user.status !== "aktif" || !verifyPassword(password, user.password_hash)) {
+    if (!user || !verifyPassword(password, user.password_hash)) {
       return NextResponse.json({ error: "Email atau password salah." }, { status: 401 });
+    }
+    if (user.status === "pending") {
+      return NextResponse.json(
+        { error: "Akun masih menunggu persetujuan admin. Coba lagi nanti." },
+        { status: 403 },
+      );
+    }
+    if (user.status !== "aktif") {
+      return NextResponse.json(
+        { error: "Akun diblokir. Hubungi admin DSC untuk membuka akses." },
+        { status: 403 },
+      );
     }
 
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;

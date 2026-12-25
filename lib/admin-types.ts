@@ -89,6 +89,7 @@ export interface AppSettings {
   batasPesanMenit: number;
   pengumuman: string;
   maintenance: boolean;
+  domainDaftar: string;
 }
 
 export interface AdminModel {
@@ -104,4 +105,11 @@ export interface AdminModel {
   aktif: boolean;
   urutan: number;
   biayaBobot: number;
+}
+
+export interface WhitelistRow {
+  email: string;
+  role: UserRole;
+  catatan: string;
+  createdAt: string;
 }

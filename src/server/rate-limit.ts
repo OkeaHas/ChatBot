@@ -1,24 +1,26 @@
-// Rate limit sederhana per anggota (sliding window 60 detik, in-memory proses).
+// Rate limit sederhana (sliding window, in-memory proses).
 // Cukup untuk satu proses Node; reset saat server restart.
-const buckets = new Map<number, number[]>();
+const buckets = new Map<string, number[]>();
 
 export function checkRateLimit(
-  userId: number,
-  limitPerMinute: number,
+  key: string | number,
+  limit: number,
+  windowMs = 60_000,
 ): { ok: boolean; retryAfter: number } {
-  if (limitPerMinute <= 0) return { ok: true, retryAfter: 0 };
+  if (limit <= 0) return { ok: true, retryAfter: 0 };
 
+  const k = String(key);
   const now = Date.now();
-  const recent = (buckets.get(userId) ?? []).filter((t) => now - t < 60_000);
+  const recent = (buckets.get(k) ?? []).filter((t) => now - t < windowMs);
 
-  if (recent.length >= limitPerMinute) {
-    buckets.set(userId, recent);
-    const waitMs = 60_000 - (now - recent[0]);
+  if (recent.length >= limit) {
+    buckets.set(k, recent);
+    const waitMs = windowMs - (now - recent[0]);
     return { ok: false, retryAfter: Math.max(1, Math.ceil(waitMs / 1000)) };
   }
 
   recent.push(now);
   if (buckets.size > 10_000) buckets.clear();
-  buckets.set(userId, recent);
+  buckets.set(k, recent);
   return { ok: true, retryAfter: 0 };
 }

@@ -23,6 +23,7 @@ const ALLOWED = [
   "batasPesanMenit",
   "pengumuman",
   "maintenance",
+  "domainDaftar",
 ] as const;
 
 export async function PUT(request: Request) {

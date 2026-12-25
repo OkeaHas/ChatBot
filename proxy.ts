@@ -6,9 +6,11 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const hasSession = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
 
-  if (pathname === "/api/auth/login") return NextResponse.next();
+  if (pathname === "/api/auth/login" || pathname === "/api/auth/register") {
+    return NextResponse.next();
+  }
 
-  if (pathname === "/login") {
+  if (pathname === "/login" || pathname === "/register") {
     if (!hasSession) return NextResponse.next();
     const url = request.nextUrl.clone();
     url.pathname = "/";

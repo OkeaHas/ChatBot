@@ -11,6 +11,7 @@ interface FormState {
   batasPesanMenit: string;
   pengumuman: string;
   maintenance: boolean;
+  domainDaftar: string;
 }
 
 function toForm(s: AppSettings): FormState {
@@ -21,6 +22,7 @@ function toForm(s: AppSettings): FormState {
     batasPesanMenit: String(s.batasPesanMenit),
     pengumuman: s.pengumuman,
     maintenance: s.maintenance,
+    domainDaftar: s.domainDaftar,
   };
 }
 
@@ -67,6 +69,7 @@ export default function SettingsPanel() {
           batasPesanMenit: Number(form.batasPesanMenit || 0),
           pengumuman: form.pengumuman,
           maintenance: form.maintenance,
+          domainDaftar: form.domainDaftar,
         }),
       });
       setForm(toForm(res.settings));
@@ -94,6 +97,23 @@ export default function SettingsPanel() {
       <p className="mt-0.5 text-[12px] text-muted">
         Berlaku untuk semua anggota. Kuota 0 = tanpa batas.
       </p>
+
+      <div className="mt-4">
+        <label className={labelClass} htmlFor="set-domain">
+          Domain email yang boleh mendaftar
+        </label>
+        <input
+          id="set-domain"
+          value={form.domainDaftar}
+          onChange={(e) => setForm({ ...form, domainDaftar: e.target.value })}
+          placeholder="ac.id, gmail.com"
+          className={`${inputClass} font-mono`}
+        />
+        <p className="mt-1 text-[11.5px] leading-relaxed text-muted">
+          Pisahkan dengan koma. Subdomain ikut cocok (ac.id mencakup kampus.ac.id). Kosongkan =
+          semua domain boleh mendaftar. Email di whitelist selalu bisa mendaftar.
+        </p>
+      </div>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <div>

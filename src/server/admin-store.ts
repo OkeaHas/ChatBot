@@ -12,9 +12,10 @@ import type {
   UsageSummary,
   UserRole,
   UserStatus,
+  WhitelistRow,
 } from "@/lib/admin-types";
 
-export type { AdminLogRow, AdminStats, AdminUser, UserRole, UserStatus };
+export type { AdminLogRow, AdminStats, AdminUser, UserRole, UserStatus, WhitelistRow };
 
 export class AdminError extends Error {}
 
@@ -225,6 +226,17 @@ export async function createUser(
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [email, hashPassword(password), nama, role, status, kuotaHarian, kuotaBulanan],
   );
+  // Akun yang dibuat admin sekaligus masuk whitelist: kalau nanti mendaftar ulang,
+  // langsung aktif.
+  try {
+    await exec(`INSERT IGNORE INTO members_email (email, role, catatan) VALUES (?, ?, ?)`, [
+      email,
+      role,
+      "Dibuat admin",
+    ]);
+  } catch {
+    // whitelist gagal dicatat tidak boleh membatalkan pembuatan akun
+  }
   const user = await getAdminUser(res.insertId);
   if (!user) throw new AdminError("Gagal membuat anggota.");
   return { user, password };
@@ -518,4 +530,58 @@ export function usageCsv(logs: UsageLogRow[]): string {
     );
   }
   return lines.join("\r\n");
+}
+
+// ---------- whitelist email (members_email) ----------
+
+export async function listWhitelist(): Promise<WhitelistRow[]> {
+  const list = await rows<{ email: string; role: UserRole; catatan: string | null; created_at: string }>(
+    `SELECT email, role, catatan, created_at FROM members_email
+      ORDER BY created_at DESC, email ASC LIMIT 500`,
+  );
+  return list.map((r) => ({
+    email: r.email,
+    role: r.role,
+    catatan: r.catatan ?? "",
+    createdAt: r.created_at,
+  }));
+}
+
+export async function getWhitelistEntry(email: string): Promise<{ role: UserRole } | null> {
+  const row = await one<{ role: UserRole }>(
+    `SELECT role FROM members_email WHERE email = ? LIMIT 1`,
+    [email.trim().toLowerCase()],
+  );
+  return row ? { role: row.role } : null;
+}
+
+export async function addWhitelist(input: {
+  email?: unknown;
+  role?: unknown;
+  catatan?: unknown;
+}): Promise<WhitelistRow> {
+  const email = String(input.email ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 190) {
+    throw new AdminError("Email tidak valid.");
+  }
+  const role = normalizeRole(input.role) ?? "member";
+  const catatan = String(input.catatan ?? "").trim().slice(0, 255);
+  await exec(
+    `INSERT INTO members_email (email, role, catatan) VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE role = VALUES(role), catatan = VALUES(catatan)`,
+    [email, role, catatan],
+  );
+  const row = await one<{ email: string; role: UserRole; catatan: string | null; created_at: string }>(
+    `SELECT email, role, catatan, created_at FROM members_email WHERE email = ? LIMIT 1`,
+    [email],
+  );
+  if (!row) throw new AdminError("Gagal menambah whitelist.");
+  return { email: row.email, role: row.role, catatan: row.catatan ?? "", createdAt: row.created_at };
+}
+
+export async function removeWhitelist(emailRaw: unknown): Promise<void> {
+  const email = String(emailRaw ?? "").trim().toLowerCase();
+  if (!email) throw new AdminError("Email wajib diisi.");
+  const res = await exec(`DELETE FROM members_email WHERE email = ?`, [email]);
+  if (res.affectedRows === 0) throw new AdminError("Email tidak ada di whitelist.");
 }
