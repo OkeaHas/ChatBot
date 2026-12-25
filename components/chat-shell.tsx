@@ -256,7 +256,18 @@ export default function ChatShell() {
             }
 
             if (event === "meta") {
-              if (data.conversationId) convId = String(data.conversationId);
+              if (data.conversationId) {
+                const realId = String(data.conversationId);
+                convId = realId;
+                // Percakapan baru: stub "pending" -> id asli, supaya pesan berikutnya
+                // masuk ke percakapan yang sama (tidak bikin percakapan kedua).
+                if (activeIdRef.current === null) {
+                  activeIdRef.current = realId;
+                  setActiveConv((prev) =>
+                    prev && prev.id === "pending" ? { ...prev, id: realId } : prev,
+                  );
+                }
+              }
             } else if (event === "delta") {
               const txt = String(data.text ?? "");
               if (txt) {

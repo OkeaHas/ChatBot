@@ -18,7 +18,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { apiJson } from "@/lib/api";
+import { apiJson, type MeResponse } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import type {
   AdminCredential,
@@ -92,11 +92,8 @@ function StatCard({
 
 type DialogState = { mode: "add" } | { mode: "edit"; user: AdminUser } | null;
 
-export default function AdminPanel({
-  admin,
-}: {
-  admin: { id: string; email: string; nama: string };
-}) {
+export default function AdminPanel() {
+  const [admin, setAdmin] = useState<{ id: string; email: string; nama: string } | null>(null);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -113,12 +110,35 @@ export default function AdminPanel({
   const [actionBusy, setActionBusy] = useState(false);
   const [tab, setTab] = useState<"anggota" | "pemakaian" | "model" | "pengaturan">("anggota");
 
+  // Cek sesi + role di klien: halaman /admin sengaja dirender statis (tanpa DB di SSR).
+  useEffect(() => {
+    let cancelled = false;
+    async function check() {
+      try {
+        const me = await apiJson<MeResponse>("/api/auth/me");
+        if (cancelled) return;
+        if (me.user.role !== "admin") {
+          window.location.replace("/");
+          return;
+        }
+        setAdmin({ id: me.user.id, email: me.user.email, nama: me.user.nama });
+      } catch {
+        // 401 sudah diarahkan ke /login oleh apiJson
+      }
+    }
+    void check();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query), 300);
     return () => clearTimeout(t);
   }, [query]);
 
   useEffect(() => {
+    if (!admin) return;
     let cancelled = false;
     async function load() {
       setError(null);
@@ -146,7 +166,7 @@ export default function AdminPanel({
     return () => {
       cancelled = true;
     };
-  }, [debounced, statusFilter, roleFilter, reloadKey]);
+  }, [admin, debounced, statusFilter, roleFilter, reloadKey]);
 
   const refresh = useCallback(() => setReloadKey((k) => k + 1), []);
 
@@ -215,6 +235,14 @@ export default function AdminPanel({
   }
 
   const activeFilters = Boolean(query.trim() || statusFilter || roleFilter);
+
+  if (!admin) {
+    return (
+      <main className="grid h-full place-items-center px-6 text-center">
+        <p className="text-[13.5px] text-muted">Memeriksa akses admin...</p>
+      </main>
+    );
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">

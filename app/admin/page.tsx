@@ -1,18 +1,7 @@
-import { redirect } from "next/navigation";
 import AdminPanel from "@/components/admin/admin-panel";
-import { getSessionUser } from "@/src/server/auth";
 
-// Halaman admin membaca cookie sesi (tidak bisa diprerender).
-export const instant = false;
-
-export default async function AdminPage() {
-  const user = await getSessionUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/");
-
-  return (
-    <AdminPanel
-      admin={{ id: String(user.id), email: user.email, nama: user.nama }}
-    />
-  );
+// Halaman dirender statis; cek sesi + role admin dilakukan di klien lewat /api/auth/me.
+// Semua API admin tetap dijaga adminGuard di server.
+export default function AdminPage() {
+  return <AdminPanel />;
 }
