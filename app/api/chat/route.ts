@@ -11,6 +11,7 @@ import {
 import { checkRateLimit } from "@/src/server/rate-limit";
 import { getSettings } from "@/src/server/settings";
 import { extractAndStoreMemories, memoryBlock } from "@/src/server/memory";
+import { cleanSearchQuery, extractUrls, fetchPage, formatPageContext } from "@/src/server/pagefetch";
 import { formatRagContext, searchChunks } from "@/src/server/rag";
 import { formatSearchContext, webSearch } from "@/src/server/websearch";
 import type { Attachment } from "@/lib/types";
@@ -160,12 +161,31 @@ export async function POST(request: Request) {
 
   let searchError: string | undefined;
   if (useWebSearch) {
-    const q = promptText || content;
-    const outcome = await webSearch(q, 5);
-    if (outcome.results.length > 0) {
-      systemParts.push(formatSearchContext(q, outcome.results));
-    } else {
-      searchError = outcome.error ?? "Tidak ada hasil pencarian.";
+    const question = promptText || content;
+    // Kalau pesan berisi URL (mis. link YouTube), buka halamannya langsung.
+    const urls = extractUrls(question);
+    let openedPage = false;
+    if (urls.length > 0) {
+      const pages = await Promise.all(
+        urls.map((u) => fetchPage(u).catch(() => null)),
+      );
+      const okPages = pages.filter((p): p is NonNullable<typeof p> => Boolean(p));
+      if (okPages.length > 0) {
+        systemParts.push(formatPageContext(okPages));
+        openedPage = true;
+      }
+    }
+    // Query pencarian dibersihkan dari URL; kalau halaman URL sudah terbuka, tidak perlu search lagi.
+    const q = openedPage ? "" : cleanSearchQuery(question);
+    if (q) {
+      const outcome = await webSearch(q, 5);
+      if (outcome.results.length > 0) {
+        systemParts.push(formatSearchContext(q, outcome.results));
+      } else if (!openedPage) {
+        searchError = outcome.error ?? "Tidak ada hasil pencarian.";
+      }
+    } else if (!openedPage) {
+      searchError = "Tidak ada halaman yang bisa dibuka dari pesan ini.";
     }
   }
 

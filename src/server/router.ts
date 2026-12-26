@@ -153,6 +153,35 @@ export async function resolveModelId(requested: string): Promise<string> {
   return ids[0];
 }
 
+// Panggilan POST JSON generik ke gateway (mis. /search untuk web search).
+export async function gatewayPostJson(
+  path: string,
+  body: unknown,
+  timeoutMs = 9_000,
+): Promise<{ status: number; json: unknown; text: string }> {
+  if (!aiConfigured()) throw new Error("Gateway AI belum dikonfigurasi.");
+  const clean = path.startsWith("/") ? path : `/${path}`;
+  const res = await gatewayRequest(`${gatewayBase()}${clean}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${process.env.AI_API_KEY ?? ""}`,
+      accept: "application/json",
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const text = await readAll(res.stream).catch(() => "");
+  res.close();
+  let json: unknown = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
+  }
+  return { status: res.status, json, text };
+}
+
 // Panggilan non-stream (dipakai untuk ekstraksi memori).
 export async function completeText(opts: {
   model: string;
