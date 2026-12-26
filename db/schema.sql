@@ -118,3 +118,44 @@ CREATE TABLE IF NOT EXISTS admin_logs (
   KEY idx_admin_logs_created (created_at),
   KEY idx_admin_logs_admin (admin_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Memori persisten per user: fakta lintas percakapan (toggle "Memory" di composer).
+CREATE TABLE IF NOT EXISTS memories (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT UNSIGNED NOT NULL,
+  isi TEXT NOT NULL,
+  sumber_message_id BIGINT UNSIGNED NULL,
+  aktif TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_memories_user (user_id, aktif),
+  CONSTRAINT fk_memories_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- RAG: dokumen milik user + chunk teks dengan embedding VECTOR(1024).
+CREATE TABLE IF NOT EXISTS documents (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT UNSIGNED NOT NULL,
+  nama VARCHAR(255) NOT NULL,
+  mime VARCHAR(120) NOT NULL DEFAULT 'text/plain',
+  ukuran INT UNSIGNED NOT NULL DEFAULT 0,
+  jumlah_chunk INT UNSIGNED NOT NULL DEFAULT 0,
+  status VARCHAR(16) NOT NULL DEFAULT 'processing',
+  error VARCHAR(255) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_documents_user (user_id, created_at),
+  CONSTRAINT fk_documents_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS document_chunks (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  document_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  urutan INT UNSIGNED NOT NULL DEFAULT 0,
+  text TEXT NOT NULL,
+  embedding VECTOR(1024) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_chunks_doc (document_id, urutan),
+  KEY idx_chunks_user (user_id),
+  CONSTRAINT fk_chunks_doc FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE,
+  CONSTRAINT fk_chunks_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

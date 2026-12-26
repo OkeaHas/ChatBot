@@ -7,6 +7,9 @@ export interface Prefs {
   theme?: Theme;
   lastModelId?: string;
   sidebarCollapsed?: boolean;
+  webSearch?: boolean;
+  memory?: boolean;
+  rag?: boolean;
 }
 
 function read<T>(key: string, fallback: T): T {

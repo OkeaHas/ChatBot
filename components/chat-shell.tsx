@@ -59,6 +59,9 @@ interface ChatStreamBody {
   temperature?: number;
   attachments?: Attachment[];
   regenerate?: boolean;
+  webSearch?: boolean;
+  memory?: boolean;
+  rag?: boolean;
 }
 
 export default function ChatShell() {
@@ -92,6 +95,10 @@ export default function ChatShell() {
   const [draftTemp, setDraftTemp] = useState(0.7);
   const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
+  const [webSearch, setWebSearch] = useState(false);
+  const [memory, setMemory] = useState(false);
+  const [rag, setRag] = useState(false);
+  const [searchNotice, setSearchNotice] = useState<string | null>(null);
   const [focusToken, setFocusToken] = useState(0);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const settingsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -138,6 +145,9 @@ export default function ChatShell() {
         Boolean(savedModel) && (loadedModels.length === 0 || loadedModels.some((m) => m.id === savedModel));
       setDefaultModelId(savedStillValid ? savedModel! : (loadedModels[0]?.id ?? DEFAULT_MODEL_ID));
       setCollapsed(Boolean(prefs.sidebarCollapsed));
+      setWebSearch(Boolean(prefs.webSearch));
+      setMemory(Boolean(prefs.memory));
+      setRag(Boolean(prefs.rag));
       setReady(true);
     }
     void load();
@@ -154,8 +164,8 @@ export default function ChatShell() {
 
   useEffect(() => {
     if (!ready) return;
-    savePrefs({ theme, lastModelId: defaultModelId, sidebarCollapsed: collapsed });
-  }, [ready, theme, defaultModelId, collapsed]);
+    savePrefs({ theme, lastModelId: defaultModelId, sidebarCollapsed: collapsed, webSearch, memory, rag });
+  }, [ready, theme, defaultModelId, collapsed, webSearch, memory, rag]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -256,6 +266,11 @@ export default function ChatShell() {
             }
 
             if (event === "meta") {
+              if (typeof data.searchError === "string" && data.searchError) {
+                setSearchNotice(data.searchError);
+              } else if (typeof data.ragError === "string" && data.ragError) {
+                setSearchNotice(data.ragError);
+              }
               if (data.conversationId) {
                 const realId = String(data.conversationId);
                 convId = realId;
@@ -467,6 +482,7 @@ export default function ChatShell() {
     };
 
     setChatError(null);
+    setSearchNotice(null);
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
     if (!activeConv) {
       // stub supaya header & sidebar langsung tahu judulnya; id asli datang dari event meta
@@ -496,6 +512,9 @@ export default function ChatShell() {
       content: text,
       modelId: currentModelId,
       attachments: atts,
+      webSearch,
+      memory,
+      rag,
       ...(activeConv ? {} : { systemPrompt: draftSys, temperature: draftTemp }),
     };
 
@@ -510,6 +529,9 @@ export default function ChatShell() {
     draftTemp,
     models,
     runChat,
+    webSearch,
+    memory,
+    rag,
   ]);
 
   const regenerate = useCallback(() => {
@@ -793,8 +815,14 @@ export default function ChatShell() {
           onAddFiles={addFiles}
           onRemoveAttachment={removeAttachment}
           onAddGithub={addGithubAttachment}
-          notice={attachmentNotice}
+          notice={searchNotice ?? attachmentNotice}
           demo={!aiConfigured}
+          webSearch={webSearch}
+          onToggleWebSearch={() => setWebSearch((v) => !v)}
+          memory={memory}
+          onToggleMemory={() => setMemory((v) => !v)}
+          rag={rag}
+          onToggleRag={() => setRag((v) => !v)}
         />
       </main>
 

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { getSessionUser } from "@/src/server/auth";
 import * as store from "@/src/server/chat-store";
 import {
@@ -10,6 +10,9 @@ import {
 } from "@/src/server/router";
 import { checkRateLimit } from "@/src/server/rate-limit";
 import { getSettings } from "@/src/server/settings";
+import { extractAndStoreMemories, memoryBlock } from "@/src/server/memory";
+import { formatRagContext, searchChunks } from "@/src/server/rag";
+import { formatSearchContext, webSearch } from "@/src/server/websearch";
 import type { Attachment } from "@/lib/types";
 
 interface ChatBody {
@@ -20,6 +23,9 @@ interface ChatBody {
   temperature?: number;
   attachments?: Attachment[];
   regenerate?: boolean;
+  webSearch?: boolean;
+  memory?: boolean;
+  rag?: boolean;
 }
 
 export async function POST(request: Request) {
@@ -130,7 +136,42 @@ export async function POST(request: Request) {
 
   const history = await store.contextMessages(conversationId, 40);
   const turns: ChatTurn[] = [];
-  if (systemPrompt.trim()) turns.push({ role: "system", content: systemPrompt.trim() });
+
+  const useWebSearch = Boolean(body.webSearch);
+  const useMemory = Boolean(body.memory);
+  const useRag = Boolean(body.rag);
+
+  const systemParts: string[] = [];
+  if (systemPrompt.trim()) systemParts.push(systemPrompt.trim());
+
+  if (useMemory) {
+    const mem = await memoryBlock(userId);
+    if (mem) systemParts.push(mem);
+  }
+
+  let ragError: string | undefined;
+  if (useRag) {
+    const q = promptText || content;
+    const { chunks, error } = await searchChunks(userId, q, 6);
+    if (error) ragError = error;
+    else if (chunks.length === 0) ragError = "Belum ada dokumen ter-embed yang cocok untuk pertanyaan ini.";
+    else systemParts.push(formatRagContext(chunks));
+  }
+
+  let searchError: string | undefined;
+  if (useWebSearch) {
+    const q = promptText || content;
+    const outcome = await webSearch(q, 5);
+    if (outcome.results.length > 0) {
+      systemParts.push(formatSearchContext(q, outcome.results));
+    } else {
+      searchError = outcome.error ?? "Tidak ada hasil pencarian.";
+    }
+  }
+
+  if (systemParts.length > 0) {
+    turns.push({ role: "system", content: systemParts.join("\n\n") });
+  }
   for (const m of history) {
     if ((m.role === "user" || m.role === "assistant") && m.status !== "error") {
       turns.push({ role: m.role, content: m.content });
@@ -166,6 +207,8 @@ export async function POST(request: Request) {
         messageId: String(assistantId),
         model: modelId,
         mock,
+        ...(searchError ? { searchError } : {}),
+        ...(ragError ? { ragError } : {}),
       });
 
       const ctrl = new AbortController();
@@ -224,6 +267,22 @@ export async function POST(request: Request) {
 
       if (status === "ok") send("done", { messageId: String(assistantId), promptTokens, completionTokens });
       else if (status === "stopped") send("stopped", { messageId: String(assistantId) });
+
+      if (useMemory && status === "ok" && full.trim()) {
+        try {
+          after(() =>
+            extractAndStoreMemories({
+              userId,
+              model: modelId,
+              userText: promptText || content,
+              assistantText: full,
+              sourceMessageId: parentMessageId,
+            }).catch(() => 0),
+          );
+        } catch {
+          // kalau after() tidak tersedia di konteks ini, lewati ekstraksi memori
+        }
+      }
 
       request.signal.removeEventListener("abort", onAbort);
       closed = true;

@@ -153,6 +153,37 @@ export async function resolveModelId(requested: string): Promise<string> {
   return ids[0];
 }
 
+// Panggilan non-stream (dipakai untuk ekstraksi memori).
+export async function completeText(opts: {
+  model: string;
+  messages: ChatTurn[];
+  temperature?: number;
+  signal?: AbortSignal;
+}): Promise<string> {
+  if (!aiConfigured()) return "";
+  const res = await gatewayRequest(`${gatewayBase()}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${process.env.AI_API_KEY ?? ""}`,
+    },
+    body: JSON.stringify({
+      model: opts.model,
+      messages: opts.messages,
+      temperature: opts.temperature ?? 0,
+      stream: false,
+    }),
+    signal: opts.signal,
+  });
+  const text = await readAll(res.stream);
+  res.close();
+  if (!res.ok) throw new Error(`AI gateway ${res.status}`);
+  const parsed = JSON.parse(text) as {
+    choices?: { message?: { content?: string | null } }[];
+  };
+  return parsed.choices?.[0]?.message?.content ?? "";
+}
+
 interface StreamCompletionOptions {
   model: string;
   messages: ChatTurn[];

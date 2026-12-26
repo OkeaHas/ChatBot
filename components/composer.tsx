@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, GitBranch, Plus, Square, Upload, X } from "lucide-react";
+import { ArrowUp, BookOpen, Brain, Check, GitBranch, Globe, Plus, Square, Upload, X } from "lucide-react";
 import AttachmentImage from "./attachment-image";
+import DocumentsDialog from "./documents-dialog";
 import GithubDialog from "./github-dialog";
 import type { Attachment } from "@/lib/types";
 
@@ -20,6 +21,12 @@ interface Props {
   onAddGithub: (url: string, name: string) => void;
   notice?: string | null;
   demo?: boolean;
+  webSearch: boolean;
+  onToggleWebSearch: () => void;
+  memory: boolean;
+  onToggleMemory: () => void;
+  rag: boolean;
+  onToggleRag: () => void;
 }
 
 export default function Composer({
@@ -36,12 +43,19 @@ export default function Composer({
   onAddGithub,
   notice,
   demo = false,
+  webSearch,
+  onToggleWebSearch,
+  memory,
+  onToggleMemory,
+  rag,
+  onToggleRag,
 }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [githubOpen, setGithubOpen] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(false);
 
   useEffect(() => {
     const el = ref.current;
@@ -151,6 +165,21 @@ export default function Composer({
                     <span className="block text-[11.5px] text-muted">Tempel link gambar</span>
                   </span>
                 </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setDocsOpen(true);
+                  }}
+                  className="flex h-11 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13.5px] text-ink transition-colors hover:bg-surface2"
+                >
+                  <BookOpen size={15} aria-hidden="true" className="text-muted" />
+                  <span className="min-w-0 flex-1">
+                    Dokumen RAG
+                    <span className="block text-[11.5px] text-muted">Upload dokumen untuk dikutip</span>
+                  </span>
+                </button>
               </div>
             )}
 
@@ -206,6 +235,56 @@ export default function Composer({
           )}
         </div>
       </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-2 px-1" role="group" aria-label="Opsi jawaban">
+        <button
+          type="button"
+          onClick={onToggleWebSearch}
+          aria-pressed={webSearch}
+          title={webSearch ? "Web search aktif" : "Aktifkan web search"}
+          className={`inline-flex h-8 items-center gap-2 rounded-[10px] border px-2.5 text-[12.5px] transition-colors ${
+            webSearch
+              ? "border-accent/50 bg-accent/10 text-ink"
+              : "border-line bg-surface text-muted hover:border-ink/25 hover:text-ink"
+          }`}
+        >
+          <Globe size={15} aria-hidden="true" className="shrink-0" />
+          <span>Web search</span>
+          {webSearch && <Check size={15} aria-hidden="true" strokeWidth={2.5} className="shrink-0 text-accent" />}
+        </button>
+        <button
+          type="button"
+          onClick={onToggleMemory}
+          aria-pressed={memory}
+          title={memory ? "Memory aktif" : "Aktifkan memory"}
+          className={`inline-flex h-8 items-center gap-2 rounded-[10px] border px-2.5 text-[12.5px] transition-colors ${
+            memory
+              ? "border-accent/50 bg-accent/10 text-ink"
+              : "border-line bg-surface text-muted hover:border-ink/25 hover:text-ink"
+          }`}
+        >
+          <Brain size={15} aria-hidden="true" className="shrink-0" />
+          <span>Memory</span>
+          {memory && <Check size={15} aria-hidden="true" strokeWidth={2.5} className="shrink-0 text-accent" />}
+        </button>
+        <button
+          type="button"
+          onClick={onToggleRag}
+          aria-pressed={rag}
+          title={rag ? "Dokumen RAG aktif" : "Aktifkan dokumen RAG"}
+          className={`inline-flex h-8 items-center gap-2 rounded-[10px] border px-2.5 text-[12.5px] transition-colors ${
+            rag
+              ? "border-accent/50 bg-accent/10 text-ink"
+              : "border-line bg-surface text-muted hover:border-ink/25 hover:text-ink"
+          }`}
+        >
+          <BookOpen size={15} aria-hidden="true" className="shrink-0" />
+          <span>Dokumen</span>
+          {rag && <Check size={15} aria-hidden="true" strokeWidth={2.5} className="shrink-0 text-accent" />}
+        </button>
+      </div>
+
+      <DocumentsDialog open={docsOpen} onClose={() => setDocsOpen(false)} />
 
       {notice && (
         <p className="mt-2 px-1 text-[12px] text-ink" role="status">
