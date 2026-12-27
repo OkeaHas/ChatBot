@@ -1,6 +1,6 @@
 "use client";
 
-import { isValidElement, type ReactNode } from "react";
+import { memo, isValidElement, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -48,7 +48,7 @@ const components: Components = {
   },
 };
 
-export default function MarkdownMessage({ content }: { content: string }) {
+function MarkdownMessage({ content }: { content: string }) {
   return (
     <div className="prose-chat">
       <Markdown
@@ -61,3 +61,6 @@ export default function MarkdownMessage({ content }: { content: string }) {
     </div>
   );
 }
+
+// Konten pesan lama tidak berubah saat streaming pesan baru → lewati render ulang.
+export default memo(MarkdownMessage);

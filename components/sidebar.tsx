@@ -176,7 +176,7 @@ export default function Sidebar({
             height={32}
             className="h-8 w-8 shrink-0 rounded-[8px] object-contain"
           />
-          <span className="truncate text-[15.5px] font-extrabold tracking-tight">ChatDSC</span>
+          <span className="font-display truncate text-[16px] font-bold tracking-tight">ChatDSC</span>
         </div>
         {mobile ? (
           <button

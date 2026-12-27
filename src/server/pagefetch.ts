@@ -1,7 +1,12 @@
 // Ambil konten halaman web (judul, deskripsi meta, teks utama) untuk konteks web search.
 
+import dns from "node:dns/promises";
+import net from "node:net";
+
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+const MAX_HTML_CHARS = 4_000_000;
 
 export interface PageContent {
   url: string;
@@ -94,18 +99,80 @@ function metaContent(html: string, keys: string[]): string {
   return "";
 }
 
+function isPrivateIp(ip: string): boolean {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split(".").map(Number);
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      a >= 224
+    );
+  }
+  if (net.isIPv6(ip)) {
+    const low = ip.toLowerCase();
+    if (low === "::1" || low === "::") return true;
+    if (low.startsWith("fc") || low.startsWith("fd") || low.startsWith("fe80") || low.startsWith("ff")) return true;
+    const mapped = low.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped) return isPrivateIp(mapped[1]);
+    return false;
+  }
+  return true;
+}
+
+// Cegah SSRF: hanya http/https ke host publik (bukan localhost / IP privat / metadata cloud).
+async function assertPublicUrl(url: string): Promise<URL> {
+  const u = new URL(url);
+  if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("Hanya http/https yang didukung.");
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
+    throw new Error("Host internal tidak boleh dibuka.");
+  }
+  if (net.isIP(host)) {
+    if (isPrivateIp(host)) throw new Error("Alamat IP internal tidak boleh dibuka.");
+    return u;
+  }
+  const addrs = await dns.lookup(host, { all: true, verbatim: true }).catch(() => []);
+  if (addrs.length === 0) throw new Error("Host tidak bisa di-resolve.");
+  for (const a of addrs) {
+    if (isPrivateIp(a.address)) throw new Error("Host mengarah ke jaringan internal.");
+  }
+  return u;
+}
+
 export async function fetchPage(url: string): Promise<PageContent> {
-  const res = await fetch(url, {
-    headers: { "user-agent": UA, "accept-language": "id-ID,id;q=0.9,en;q=0.8" },
-    redirect: "follow",
-    signal: AbortSignal.timeout(12_000),
-  });
+  let current = await assertPublicUrl(url);
+  let res: Response | null = null;
+  for (let hop = 0; hop < 4; hop += 1) {
+    res = await fetch(current, {
+      headers: { "user-agent": UA, "accept-language": "id-ID,id;q=0.9,en;q=0.8" },
+      redirect: "manual",
+      signal: AbortSignal.timeout(12_000),
+    });
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      const loc = res.headers.get("location");
+      try {
+        await res.body?.cancel();
+      } catch {
+        // abaikan
+      }
+      if (!loc) throw new Error("Redirect tanpa tujuan.");
+      current = await assertPublicUrl(new URL(loc, current).toString());
+      continue;
+    }
+    break;
+  }
+  if (!res) throw new Error("Gagal membuka halaman.");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const type = res.headers.get("content-type") ?? "";
   if (!type.includes("text/html") && !type.includes("text/plain")) {
     throw new Error("Bukan halaman teks/HTML.");
   }
-  const html = await res.text();
+  const html = (await res.text()).slice(0, MAX_HTML_CHARS);
 
   const title = decodeEntities((html.match(/<title[^>]*>([^<]*)<\/title>/i) ?? [])[1] ?? "").trim();
   let description = metaContent(html, ["description", "og:description", "twitter:description"]).slice(0, 1200);

@@ -845,10 +845,6 @@ export default function ChatShell() {
               <h2 className="text-[26px] font-semibold leading-tight tracking-tight sm:text-[30px]">
                 Halo{user?.nama ? `, ${user.nama}` : ""}, mau kerjakan apa?
               </h2>
-              <p className="mt-2 max-w-xl text-[14.5px] leading-relaxed text-muted">
-                ChatDSC memakai model dari 9router. Pilih model di kanan atas, atau langsung tulis
-                pesan di bawah.
-              </p>
               <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
                 {SUGGESTIONS.map((s) => (
                   <button
@@ -864,11 +860,11 @@ export default function ChatShell() {
                   </button>
                 ))}
               </div>
-              <p className="mt-4 text-[12px] text-muted">
-                {aiConfigured
-                  ? "Tersambung ke gateway AI. Riwayat tersimpan di database ChatDSC."
-                  : "Mode demo: AI gateway belum dikonfigurasi, balasan masih simulasi."}
-              </p>
+              {!aiConfigured && (
+                <p className="mt-4 text-[12px] text-muted">
+                  Mode demo: AI gateway belum dikonfigurasi, balasan masih simulasi.
+                </p>
+              )}
             </div>
           </div>
         )}

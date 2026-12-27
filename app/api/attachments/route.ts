@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/src/server/auth";
 import { extractTextFromFile } from "@/src/server/doc-extract";
+import { checkRateLimit } from "@/src/server/rate-limit";
 
 const MAX_TEXT_CHARS = 20_000;
 
@@ -8,6 +9,14 @@ const MAX_TEXT_CHARS = 20_000;
 export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Belum login." }, { status: 401 });
+
+  const rl = checkRateLimit(`attach:${user.id}`, 40);
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: `Terlalu banyak unggahan. Coba lagi dalam ${rl.retryAfter} detik.` },
+      { status: 429 },
+    );
+  }
 
   let form: FormData;
   try {

@@ -14,7 +14,7 @@ import { extractAndStoreMemories, memoryBlock } from "@/src/server/memory";
 import { cleanSearchQuery, extractUrls, fetchPage, formatPageContext } from "@/src/server/pagefetch";
 import { getProject } from "@/src/server/project-store";
 import { formatRagContext, searchChunks } from "@/src/server/rag";
-import { formatSearchContext, webSearch } from "@/src/server/websearch";
+import { formatSearchContext, rewriteSearchQuery, webSearch } from "@/src/server/websearch";
 import type { Attachment } from "@/lib/types";
 
 interface ChatBody {
@@ -201,7 +201,14 @@ export async function POST(request: Request) {
       }
     }
     // Query pencarian dibersihkan dari URL; kalau halaman URL sudah terbuka, tidak perlu search lagi.
-    const q = openedPage ? "" : cleanSearchQuery(question);
+    let q = openedPage ? "" : cleanSearchQuery(question);
+    if (q) {
+      const prior = history.filter((m) => m.role === "user" || m.role === "assistant").slice(0, -1);
+      if (prior.length > 0 && question.length <= 120) {
+        const rewritten = await rewriteSearchQuery(modelId, prior, question);
+        if (rewritten) q = rewritten;
+      }
+    }
     if (q) {
       const outcome = await webSearch(q, 5);
       if (outcome.results.length > 0) {

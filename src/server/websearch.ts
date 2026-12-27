@@ -4,6 +4,8 @@ export interface SearchResult {
   title: string;
   url: string;
   snippet: string;
+  // true = URL asli tidak bisa di-resolve (mis. link redirect grounding Google) → sitasi pakai judul saja.
+  unresolved?: boolean;
 }
 export interface SearchOutcome {
   results: SearchResult[];
@@ -85,10 +87,42 @@ async function searchSearxng(query: string, limit: number, signal: AbortSignal):
     .map((r) => ({ title: String(r.title), url: String(r.url), snippet: String(r.content ?? "") }));
 }
 
+function isGroundingRedirect(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === "vertexaisearch.cloud.google.com" || host.endsWith(".vertexaisearch.cloud.google.com");
+  } catch {
+    return false;
+  }
+}
+
+// Link grounding Gemini berbentuk redirect; ikuti Location-nya ke URL asli.
+async function resolveRedirectUrl(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, {
+      redirect: "manual",
+      headers: { "user-agent": UA },
+      signal: AbortSignal.timeout(6_000),
+    });
+    try {
+      await res.body?.cancel();
+    } catch {
+      // abaikan
+    }
+    const loc = res.headers.get("location");
+    if (!loc) return null;
+    const target = new URL(loc, url).toString();
+    if (!target.startsWith("http")) return null;
+    if (isGroundingRedirect(target)) return null;
+    return target;
+  } catch {
+    return null;
+  }
+}
+
 // Lewat gateway DSC (9router VPS): POST {gatewayBase}/search -> 9router /v1/search.
-// Butuh route /search diteruskan gateway ke 9router (lihat docs). Kalau belum ada, 404 -> [].
-async function searchGateway(query: string, limit: number): Promise<SearchResult[]> {
-  const searchProvider = (process.env.SEARCH_PROVIDER ?? "tavily").trim() || "tavily";
+// Urutan provider default: antigravity -> tavily (bisa diubah lewat env SEARCH_PROVIDERS).
+async function searchGateway(query: string, limit: number, searchProvider: string): Promise<SearchResult[]> {
   const { gatewayPostJson } = await import("./router");
   const res = await gatewayPostJson(
     "/search",
@@ -102,18 +136,50 @@ async function searchGateway(query: string, limit: number): Promise<SearchResult
     throw new Error(`gateway search: ${msg.slice(0, 160)}`);
   }
   const raw = res.json as
-    | { results?: { title?: string; url?: string; link?: string; snippet?: string; content?: string; description?: string }[] }
+    | {
+        results?: {
+          title?: string;
+          url?: string;
+          link?: string;
+          snippet?: string;
+          content?: string;
+          description?: string;
+        }[];
+      }
     | { title?: string; url?: string; snippet?: string }[]
     | null;
   const list = Array.isArray(raw) ? raw : Array.isArray(raw?.results) ? raw.results : [];
-  return list
+  const mapped = list
     .map((r) => ({
-      title: String(r.title ?? ""),
-      url: String(r.url ?? ("link" in r ? r.link : "") ?? ""),
-      snippet: String(r.snippet ?? ("content" in r ? r.content : "") ?? ("description" in r ? r.description : "") ?? ""),
+      title: String(r.title ?? "").trim(),
+      url: String(r.url ?? ("link" in r ? r.link : "") ?? "").trim(),
+      snippet: String(
+        r.snippet ?? ("content" in r ? r.content : "") ?? ("description" in r ? r.description : "") ?? "",
+      ).trim(),
     }))
-    .filter((r) => r.title && r.url)
+    .filter((r) => r.title || r.url)
     .slice(0, limit);
+
+  // Resolve link redirect grounding ke URL asli; kalau gagal, pakai judul (domain) saja.
+  return Promise.all(
+    mapped.map(async (r) => {
+      if (r.url && isGroundingRedirect(r.url)) {
+        const real = await resolveRedirectUrl(r.url);
+        if (real) return { ...r, url: real };
+        let host = "";
+        try {
+          host = new URL(r.url).hostname;
+        } catch {
+          host = "";
+        }
+        return { ...r, url: "", title: r.title || host || "sumber", unresolved: true };
+      }
+      if (!r.url) {
+        return { ...r, url: "", title: r.title || "sumber", unresolved: true };
+      }
+      return r;
+    }),
+  );
 }
 
 function queryTokens(q: string): string[] {
@@ -212,7 +278,16 @@ export async function webSearch(query: string, limit = 5): Promise<SearchOutcome
     providers.push({ name: "youtube", run: () => searchYouTube(q, limit) });
   }
   if (process.env.AI_BASE_URL && process.env.AI_API_KEY) {
-    providers.push({ name: "gateway", run: () => searchGateway(q, limit) });
+    const gatewayProviders = (process.env.SEARCH_PROVIDERS ?? "antigravity,tavily")
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    for (const sp of gatewayProviders) {
+      providers.push({
+        name: `gateway:${sp}`,
+        run: () => searchGateway(q, limit, sp),
+      });
+    }
   }
   if (process.env.TAVILY_API_KEY) providers.push({ name: "tavily", run: (s) => searchTavily(q, limit, s) });
   if (process.env.BRAVE_API_KEY) providers.push({ name: "brave", run: (s) => searchBrave(q, limit, s) });
@@ -247,16 +322,58 @@ export async function webSearch(query: string, limit = 5): Promise<SearchOutcome
   };
 }
 
+// Susun query pencarian mandiri dari riwayat percakapan: "harga nya mulai dari berapa?"
+// setelah membahas NexusCloud → "harga hosting Minecraft NexusCloud".
+export async function rewriteSearchQuery(
+  model: string,
+  history: { role: string; content: string }[],
+  question: string,
+): Promise<string> {
+  const context = history
+    .slice(-6)
+    .map(
+      (m) =>
+        `${m.role === "user" ? "Pengguna" : "Asisten"}: ${m.content.replace(/\s+/g, " ").slice(0, 400)}`,
+    )
+    .join("\n");
+  try {
+    const { completeText } = await import("./router");
+    const raw = await completeText({
+      model,
+      temperature: 0,
+      signal: AbortSignal.timeout(10_000),
+      messages: [
+        {
+          role: "system",
+          content:
+            "Kamu penyusun query pencarian web. Dari percakapan dan pertanyaan terakhir, tulis SATU query pencarian yang spesifik dan mandiri " +
+            "(ganti kata ganti seperti 'nya', 'ini', 'itu' dengan nama topik nyata yang sedang dibahas). " +
+            "Balas HANYA query-nya, tanpa tanda kutip, maksimal 12 kata.",
+        },
+        {
+          role: "user",
+          content: `Percakapan:\n${context || "(baru)"}\n\nPertanyaan terakhir: ${question}`,
+        },
+      ],
+    });
+    const line = raw.split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? "";
+    return line.replace(/^["'`]+|["'`]+$/g, "").slice(0, 200).trim();
+  } catch {
+    return "";
+  }
+}
+
 // Blok konteks siap tempel ke system prompt, dengan nomor sitasi.
 export function formatSearchContext(query: string, results: SearchResult[]): string {
   const lines = results.map((r, i) => {
     const snippet = r.snippet.slice(0, 400);
-    return `[${i + 1}] ${r.title}\n${r.url}${snippet ? `\n${snippet}` : ""}`;
+    const head = r.url ? `[${i + 1}] ${r.title}\n${r.url}` : `[${i + 1}] ${r.title}`;
+    return snippet ? `${head}\n${snippet}` : head;
   });
   return [
     `Hasil pencarian web terbaru untuk query "${query}":`,
     ...lines,
     "",
-    "Gunakan hasil di atas kalau relevan. Kutip sumbernya dengan nomor sitasi seperti [1] dan cantumkan URL-nya saat mengutip. Kalau hasil tidak relevan, katakan terus terang dan jawab dari pengetahuanmu.",
+    "Gunakan hasil di atas kalau relevan. Kutip sumbernya dengan nomor sitasi seperti [1]; kalau ada URL-nya cantumkan URL-nya, kalau tidak ada cukup sebut judul/domainnya saja. Kalau hasil tidak relevan, katakan terus terang dan jawab dari pengetahuanmu.",
   ].join("\n");
 }

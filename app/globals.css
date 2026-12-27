@@ -3,50 +3,50 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #f7f7f4;
+  --bg: #ffffff;
   --surface: #ffffff;
-  --surface-2: #efeee9;
-  --border: #e2e0d8;
-  --text: #1b1c1a;
-  --muted: #63615a;
-  --accent: #0d6e5e;
+  --surface-2: #f6f3f0;
+  --border: #e8e2dc;
+  --text: #1a1412;
+  --muted: #6b625e;
+  --accent: #a80c0c;
   --accent-on: #ffffff;
-  --code-bg: #f1f0eb;
-  --focus: #0d6e5e;
+  --code-bg: #f6f3f0;
+  --focus: #a80c0c;
 }
 
 .dark {
-  --bg: #131514;
-  --surface: #1a1d1b;
-  --surface-2: #222624;
-  --border: #2e3330;
-  --text: #eceae4;
-  --muted: #9aa19b;
-  --accent: #3ecfae;
-  --accent-on: #06231d;
-  --code-bg: #101312;
-  --focus: #3ecfae;
+  --bg: #120d0c;
+  --surface: #1a1312;
+  --surface-2: #241b19;
+  --border: #2e2321;
+  --text: #f7f1ec;
+  --muted: #b9a9a2;
+  --accent: #ff5b4a;
+  --accent-on: #ffe1d9;
+  --code-bg: #140f0e;
+  --focus: #ffb03a;
 }
 
 /* Tema Liquid Glass (iOS 26): permukaan translusen di atas latar mesh lembut.
-   Override antislop R-10 (glassmorphism) disengaja atas permintaan owner. */
+   Palet disamakan dengan website DSC (merah #a80c0c, oranye #ff990b, peach #fde3d3). */
 .glass {
   --bg: transparent;
   --surface: rgba(255, 255, 255, 0.5);
   --surface-2: rgba(255, 255, 255, 0.34);
   --border: rgba(255, 255, 255, 0.95);
-  --text: #0d1c18;
-  --muted: #37453f;
-  --accent: #0b6455;
+  --text: #1a1412;
+  --muted: #6b625e;
+  --accent: #a80c0c;
   --accent-on: #ffffff;
   --code-bg: rgba(255, 255, 255, 0.46);
-  --focus: #0b6455;
+  --focus: #a80c0c;
   background:
-    radial-gradient(1000px 700px at 6% 6%, #86d9c5 0%, transparent 60%),
-    radial-gradient(900px 760px at 94% 8%, #9fc1ff 0%, transparent 58%),
-    radial-gradient(1000px 780px at 82% 96%, #ffc79f 0%, transparent 58%),
-    radial-gradient(780px 680px at 6% 94%, #a8e6d6 0%, transparent 56%),
-    #e3efec;
+    radial-gradient(1000px 700px at 6% 6%, #ffd9c2 0%, transparent 60%),
+    radial-gradient(900px 760px at 94% 8%, #ffc2b0 0%, transparent 58%),
+    radial-gradient(1000px 780px at 82% 96%, #ffe6bf 0%, transparent 58%),
+    radial-gradient(780px 680px at 6% 94%, #ffe0cf 0%, transparent 56%),
+    #fdf1e9;
 }
 
 .glass aside,
@@ -91,8 +91,9 @@
   --color-accent: var(--accent);
   --color-accentOn: var(--accent-on);
   --color-code: var(--code-bg);
-  --font-sans: var(--font-jakarta);
-  --font-mono: var(--font-jetbrains);
+  --font-sans: var(--font-space-mono);
+  --font-mono: var(--font-space-mono);
+  --font-display: var(--font-chakra);
 }
 
 html,
@@ -107,6 +108,17 @@ body {
     var(--font-sans), ui-sans-serif, system-ui, "Apple Color Emoji", "Segoe UI Emoji",
     "Noto Color Emoji", "Android Emoji", sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Header: judul, heading markdown, judul dialog, nama brand. */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.font-display {
+  font-family: var(--font-display), var(--font-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
 *:focus-visible {

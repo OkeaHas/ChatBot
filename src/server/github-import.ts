@@ -136,23 +136,35 @@ export async function fetchPublicRepo(source: RepoSource): Promise<ImportedRepo>
   parts.push(header);
   total += header.length;
 
-  for (const node of picked) {
-    const path = node.path as string;
-    const url = `https://raw.githubusercontent.com/${source.owner}/${source.repo}/${encodeURIComponent(branch)}/${path
+  const rawUrl = (path: string) =>
+    `https://raw.githubusercontent.com/${source.owner}/${source.repo}/${encodeURIComponent(branch)}/${path
       .split("/")
       .map(encodeURIComponent)
       .join("/")}`;
-    try {
-      const res = await fetch(url, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(12_000) });
-      if (!res.ok) continue;
-      const content = await res.text();
-      const block = `\n\n### FILE: ${path}\n${content.slice(0, MAX_FILE_BYTES)}`;
+
+  // Unduh paralel 4 sekaligus (tetap hemat: batas 60 KB/file, total dibatasi MAX_TOTAL_CHARS).
+  for (let i = 0; i < picked.length && total < MAX_TOTAL_CHARS; i += 4) {
+    const batch = picked.slice(i, i + 4);
+    const fetched = await Promise.all(
+      batch.map(async (node) => {
+        const path = node.path as string;
+        try {
+          const res = await fetch(rawUrl(path), { headers: { "user-agent": UA }, signal: AbortSignal.timeout(12_000) });
+          if (!res.ok) return null;
+          const content = await res.text();
+          return { path, content };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (const item of fetched) {
+      if (!item || total >= MAX_TOTAL_CHARS) continue;
+      const block = `\n\n### FILE: ${item.path}\n${item.content.slice(0, MAX_FILE_BYTES)}`;
       if (total + block.length > MAX_TOTAL_CHARS) break;
       parts.push(block);
-      files.push(path);
+      files.push(item.path);
       total += block.length;
-    } catch {
-      // lewati file yang gagal diunduh
     }
   }
 

@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import { Chakra_Petch, Space_Mono } from "next/font/google";
 import "./globals.css";
 
-const jakarta = Plus_Jakarta_Sans({
-  variable: "--font-jakarta",
+// Header/judul pakai Chakra Petch; body & footer pakai Space Mono.
+const chakra = Chakra_Petch({
+  variable: "--font-chakra",
+  weight: ["400", "500", "600", "700"],
   subsets: ["latin"],
   display: "swap",
 });
 
-const jetbrains = JetBrains_Mono({
-  variable: "--font-jetbrains",
+const spaceMono = Space_Mono({
+  variable: "--font-space-mono",
+  weight: ["400", "700"],
   subsets: ["latin"],
   display: "swap",
 });
@@ -25,7 +28,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="id"
-      className={`${jakarta.variable} ${jetbrains.variable} h-full`}
+      className={`${chakra.variable} ${spaceMono.variable} h-full`}
       suppressHydrationWarning
     >
       <body className="h-full overflow-hidden antialiased">

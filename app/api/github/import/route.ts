@@ -2,6 +2,7 @@ import { NextResponse, after } from "next/server";
 import { getSessionUser } from "@/src/server/auth";
 import { embedConfigured } from "@/src/server/embeddings";
 import { fetchPublicRepo, parseRepoUrl } from "@/src/server/github-import";
+import { checkRateLimit } from "@/src/server/rate-limit";
 import { createDocument, embedDocument } from "@/src/server/rag";
 
 // Impor repo GitHub publik sebagai dokumen RAG: POST { url: "https://github.com/owner/repo" }.
@@ -12,6 +13,14 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Embedding belum dikonfigurasi, dokumen tidak bisa diproses." },
       { status: 503 },
+    );
+  }
+
+  const rl = checkRateLimit(`gh:${user.id}`, 10);
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: `Terlalu banyak impor GitHub. Coba lagi dalam ${rl.retryAfter} detik.` },
+      { status: 429 },
     );
   }
 

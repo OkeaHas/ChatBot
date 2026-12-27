@@ -57,8 +57,8 @@ export async function addMemory(userId: number, isi: string, sourceMessageId?: n
 
 export async function deleteMemory(userId: number, id: number): Promise<boolean> {
   try {
-    await exec(`DELETE FROM memories WHERE id = ? AND user_id = ?`, [id, userId]);
-    return true;
+    const res = await exec(`DELETE FROM memories WHERE id = ? AND user_id = ?`, [id, userId]);
+    return res.affectedRows > 0;
   } catch {
     return false;
   }

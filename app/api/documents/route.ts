@@ -1,6 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { getSessionUser } from "@/src/server/auth";
 import { extractTextFromFile } from "@/src/server/doc-extract";
+import { checkRateLimit } from "@/src/server/rate-limit";
 import { createDocument, deleteDocument, embedDocument, listDocuments } from "@/src/server/rag";
 import { embedConfigured } from "@/src/server/embeddings";
 
@@ -33,6 +34,14 @@ export async function POST(request: Request) {
     form = await request.formData();
   } catch {
     return NextResponse.json({ error: "Body harus multipart/form-data." }, { status: 400 });
+  }
+
+  const rl = checkRateLimit(`doc:${user.id}`, 20);
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: `Terlalu banyak upload dokumen. Coba lagi dalam ${rl.retryAfter} detik.` },
+      { status: 429 },
+    );
   }
 
   const file = form.get("file");
