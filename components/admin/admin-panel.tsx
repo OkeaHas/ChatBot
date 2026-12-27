@@ -269,7 +269,7 @@ export default function AdminPanel() {
                 Panel admin
               </h1>
               <p className="mt-1 text-[13px] text-muted">
-                Anggota, kuota token, dan sesi login DSChat.
+                Anggota, kuota token, dan sesi login ChatDSC.
               </p>
             </div>
             <button

@@ -174,7 +174,7 @@ function DocumentsDialogInner({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <p className="mt-1 text-[12.5px] leading-relaxed text-muted">
-          Upload dokumen (txt, md, csv, json, pdf, docx). Teks dipecah jadi chunk lalu di-embed supaya
+          Upload dokumen teks atau kode (txt, md, csv, json, pdf, docx, cpp, java, py, dan lain-lain). Teks dipecah jadi chunk lalu di-embed supaya
           bisa dikutip saat chat dengan toggle <span className="font-medium text-ink">Dokumen</span> aktif.
         </p>
 
@@ -183,7 +183,7 @@ function DocumentsDialogInner({ onClose }: { onClose: () => void }) {
             ref={fileRef}
             type="file"
             multiple
-            accept=".txt,.md,.markdown,.csv,.json,.pdf,.docx,text/plain,text/markdown,application/pdf"
+            accept=".txt,.md,.markdown,.csv,.json,.pdf,.docx,.c,.h,.cc,.cpp,.cxx,.hpp,.java,.py,.js,.ts,.tsx,.jsx,.go,.rs,.cs,.php,.rb,.swift,.kt,.dart,.sql,.sh,.yml,.yaml,.toml,.xml,.html,.css,.vue,.svelte,text/plain,application/pdf"
             className="hidden"
             onChange={(e) => {
               const files = Array.from(e.target.files ?? []);

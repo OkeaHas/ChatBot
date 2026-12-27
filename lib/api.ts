@@ -27,6 +27,7 @@ export interface ApiConvDTO {
   systemPrompt: string;
   temperature: number;
   pinned: boolean;
+  projectId?: string | null;
   createdAt: number;
   updatedAt: number;
   messageCount: number;
@@ -51,6 +52,7 @@ export function toConversation(dto: ApiConvDTO): Conversation {
     systemPrompt: dto.systemPrompt ?? "",
     temperature: dto.temperature ?? 0.7,
     pinned: Boolean(dto.pinned),
+    projectId: dto.projectId ?? null,
     createdAt: dto.createdAt,
     updatedAt: dto.updatedAt,
     messages: [],

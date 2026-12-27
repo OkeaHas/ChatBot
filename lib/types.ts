@@ -11,6 +11,8 @@ export interface Attachment {
   url?: string;
   width?: number;
   height?: number;
+  text?: string;
+  kind?: "image" | "file";
 }
 
 export interface ChatMessage {
@@ -31,6 +33,7 @@ export interface Conversation {
   systemPrompt: string;
   temperature: number;
   pinned: boolean;
+  projectId?: string | null;
   createdAt: number;
   updatedAt: number;
   messageCount?: number;

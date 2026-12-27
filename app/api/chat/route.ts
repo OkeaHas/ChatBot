@@ -12,6 +12,7 @@ import { checkRateLimit } from "@/src/server/rate-limit";
 import { getSettings } from "@/src/server/settings";
 import { extractAndStoreMemories, memoryBlock } from "@/src/server/memory";
 import { cleanSearchQuery, extractUrls, fetchPage, formatPageContext } from "@/src/server/pagefetch";
+import { getProject } from "@/src/server/project-store";
 import { formatRagContext, searchChunks } from "@/src/server/rag";
 import { formatSearchContext, webSearch } from "@/src/server/websearch";
 import type { Attachment } from "@/lib/types";
@@ -27,6 +28,7 @@ interface ChatBody {
   webSearch?: boolean;
   memory?: boolean;
   rag?: boolean;
+  projectId?: string | number;
 }
 
 export async function POST(request: Request) {
@@ -45,7 +47,7 @@ export async function POST(request: Request) {
   const settings = await getSettings();
   if (settings.maintenance) {
     return NextResponse.json(
-      { error: "DSChat sedang maintenance. Coba lagi beberapa saat lagi." },
+      { error: "ChatDSC sedang maintenance. Coba lagi beberapa saat lagi." },
       { status: 503 },
     );
   }
@@ -85,6 +87,7 @@ export async function POST(request: Request) {
   let promptText = content;
   let hasImages = attachments.length > 0;
   let parentMessageId: number | null = null;
+  let contextAttachments: Attachment[] = attachments;
 
   if (regenerate) {
     if (!conv) return NextResponse.json({ error: "Percakapan tidak ditemukan." }, { status: 404 });
@@ -94,6 +97,7 @@ export async function POST(request: Request) {
     }
     promptText = lastUser.content;
     hasImages = Boolean(lastUser.attachments?.length);
+    contextAttachments = lastUser.attachments ?? [];
     parentMessageId = Number(lastUser.id);
     const after = await store.messagesAfter(convId, parentMessageId);
     for (const m of after) {
@@ -111,11 +115,18 @@ export async function POST(request: Request) {
   const rawTemp = typeof body.temperature === "number" ? body.temperature : (conv?.temperature ?? 0.7);
   const temperature = Math.max(0, Math.min(2, rawTemp));
 
+  const projectIdRaw = Number(body.projectId ?? 0) || 0;
+  let projectId: number | null = null;
+  if (projectIdRaw > 0) {
+    const project = await getProject(user.id, projectIdRaw);
+    if (project) projectId = project.id;
+  }
+
   if (!conv) {
     const title = promptText
       ? promptText.replace(/\s+/g, " ").slice(0, 80)
-      : `Gambar: ${attachments[0]?.name ?? "lampiran"}`;
-    convId = await store.createConversation(user.id, { title, modelId, systemPrompt, temperature });
+      : `Lampiran: ${attachments[0]?.name ?? "file"}`;
+    convId = await store.createConversation(user.id, { title, modelId, systemPrompt, temperature, projectId });
     conv = await store.getConversation(user.id, convId);
   } else {
     await store.updateConversation(user.id, convId, { modelId, systemPrompt, temperature });
@@ -144,6 +155,20 @@ export async function POST(request: Request) {
 
   const systemParts: string[] = [];
   if (systemPrompt.trim()) systemParts.push(systemPrompt.trim());
+
+  const fileAttachments = contextAttachments.filter((a) => typeof a.text === "string" && a.text.trim().length > 0);
+  if (fileAttachments.length > 0) {
+    systemParts.push(
+      [
+        "Lampiran file dari pengguna (isi file yang diunggah):",
+        ...fileAttachments.map(
+          (a) => `### ${a.name} (${a.mime || "file"}, ${a.size} byte)\n${(a.text ?? "").slice(0, 20_000)}`,
+        ),
+        "",
+        "Jawab pertanyaan pengguna dengan mempertimbangkan isi lampiran di atas kalau relevan.",
+      ].join("\n\n"),
+    );
+  }
 
   if (useMemory) {
     const mem = await memoryBlock(userId);

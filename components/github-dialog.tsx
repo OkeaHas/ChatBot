@@ -6,66 +6,18 @@ import { GitBranch, Link2 } from "lucide-react";
 interface Props {
   open: boolean;
   onClose: () => void;
-  onAdd: (url: string, name: string) => void;
+  onDone: (message: string) => void;
 }
 
-const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|svg)(\?|#|$)/i;
-
-export function normalizeGithubImageUrl(
-  input: string,
-): { ok: true; url: string; name: string } | { ok: false; message: string } {
-  const raw = input.trim();
-  if (!raw) return { ok: false, message: "Tempel link gambar dari GitHub dulu." };
-
-  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-  let parsed: URL;
-  try {
-    parsed = new URL(withScheme);
-  } catch {
-    return { ok: false, message: "Link tidak valid. Contoh: https://github.com/user/repo/blob/main/gambar.png" };
-  }
-
-  const host = parsed.hostname.toLowerCase();
-  let finalUrl = parsed.toString();
-
-  if (host === "github.com" || host === "www.github.com") {
-    const parts = parsed.pathname.split("/").filter(Boolean);
-    // /owner/repo/blob/<ref>/<path> atau /owner/repo/raw/<ref>/<path>
-    const kindIndex = parts.findIndex((p, i) => i === 2 && (p === "blob" || p === "raw"));
-    if (kindIndex !== 2 || parts.length < 5) {
-      return {
-        ok: false,
-        message: "Link harus ke satu file gambar (github.com/user/repo/blob/branch/file.png), bukan ke halaman repo.",
-      };
-    }
-    const [owner, repo, , ref, ...rest] = parts;
-    finalUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${ref}/${rest.join("/")}`;
-  } else if (host !== "raw.githubusercontent.com") {
-    return {
-      ok: false,
-      message: "Cuma menerima link github.com atau raw.githubusercontent.com.",
-    };
-  }
-
-  if (!IMAGE_EXT.test(new URL(finalUrl).pathname)) {
-    return {
-      ok: false,
-      message: "File harus gambar: png, jpg, jpeg, webp, gif, avif, atau svg.",
-    };
-  }
-
-  const name = decodeURIComponent(new URL(finalUrl).pathname.split("/").pop() || "gambar");
-  return { ok: true, url: finalUrl, name };
-}
-
-export default function GithubDialog({ open, onClose, onAdd }: Props) {
+export default function GithubDialog({ open, onClose, onDone }: Props) {
   if (!open) return null;
-  return <GithubDialogInner onClose={onClose} onAdd={onAdd} />;
+  return <GithubDialogInner onClose={onClose} onDone={onDone} />;
 }
 
-function GithubDialogInner({ onClose, onAdd }: Omit<Props, "open">) {
+function GithubDialogInner({ onClose, onDone }: Omit<Props, "open">) {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -82,13 +34,36 @@ function GithubDialogInner({ onClose, onAdd }: Omit<Props, "open">) {
     };
   }, [onClose]);
 
-  function submit() {
-    const res = normalizeGithubImageUrl(value);
-    if (!res.ok) {
-      setError(res.message);
+  async function submit() {
+    const raw = value.trim();
+    if (!raw) {
+      setError("Tempel URL repositori GitHub dulu.");
       return;
     }
-    onAdd(res.url, res.name);
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/github/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: raw }),
+      });
+      const data = (await res.json()) as {
+        document?: { nama: string; jumlahChunk: number; files: number; branch: string };
+        error?: string;
+      };
+      if (!res.ok || !data.document) {
+        setError(data.error ?? "Gagal membaca repo GitHub.");
+        return;
+      }
+      onDone(
+        `${data.document.nama} diimpor ke Dokumen (${data.document.files} file, ${data.document.jumlahChunk} chunk).`,
+      );
+    } catch {
+      setError("Gagal menghubungi server.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -101,20 +76,20 @@ function GithubDialogInner({ onClose, onAdd }: Omit<Props, "open">) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Tambah gambar dari GitHub"
+        aria-label="Add From GitHub"
         className="w-full max-w-md rounded-[16px] border border-line bg-surface p-4 shadow-xl"
       >
         <div className="flex items-center gap-2">
           <GitBranch size={17} aria-hidden="true" className="text-muted" />
-          <h2 className="text-[15px] font-semibold text-ink">Tambah gambar dari GitHub</h2>
+          <h2 className="text-[15px] font-semibold text-ink">Add From GitHub</h2>
         </div>
         <p className="mt-1 text-[12.5px] leading-relaxed text-muted">
-          Tempel link file gambar. Link <span className="font-mono text-[11.5px]">github.com/.../blob/...</span>{" "}
-          otomatis diubah ke raw.
+          Tempel link repo GitHub <span className="font-medium text-ink">publik</span>. Isi file teksnya
+          dibaca dan masuk ke Dokumen supaya bisa dikutip saat chat.
         </p>
 
         <label htmlFor="github-url" className="mt-3 block text-[12.5px] font-medium text-ink">
-          Link gambar
+          URL repositori
         </label>
         <div className="mt-1 flex items-center gap-2 rounded-[10px] border border-line bg-bg px-2.5 focus-within:border-accent">
           <Link2 size={15} aria-hidden="true" className="shrink-0 text-muted" />
@@ -127,12 +102,12 @@ function GithubDialogInner({ onClose, onAdd }: Omit<Props, "open">) {
               setError(null);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.key === "Enter" && !loading) {
                 e.preventDefault();
-                submit();
+                void submit();
               }
             }}
-            placeholder="https://github.com/user/repo/blob/main/foto.png"
+            placeholder="https://github.com/owner/repo"
             className="h-11 min-w-0 flex-1 bg-transparent text-[13px] text-ink placeholder:text-muted focus:outline-none"
           />
         </div>
@@ -153,10 +128,11 @@ function GithubDialogInner({ onClose, onAdd }: Omit<Props, "open">) {
           </button>
           <button
             type="button"
-            onClick={submit}
-            className="h-10 rounded-[10px] bg-accent px-3.5 text-[13px] font-medium text-accentOn transition-opacity hover:opacity-90"
+            onClick={() => void submit()}
+            disabled={loading}
+            className="h-10 rounded-[10px] bg-accent px-3.5 text-[13px] font-medium text-accentOn transition-opacity hover:opacity-90 disabled:opacity-50"
           >
-            Tambahkan
+            {loading ? "Membaca repo..." : "Impor"}
           </button>
         </div>
       </div>

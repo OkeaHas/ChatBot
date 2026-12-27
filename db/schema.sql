@@ -159,3 +159,19 @@ CREATE TABLE IF NOT EXISTS document_chunks (
   CONSTRAINT fk_chunks_doc FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE,
   CONSTRAINT fk_chunks_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Proyek: pengelompokan percakapan + instruksi proyek.
+CREATE TABLE IF NOT EXISTS projects (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT UNSIGNED NOT NULL,
+  nama VARCHAR(160) NOT NULL,
+  deskripsi TEXT NULL,
+  instruksi TEXT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_projects_user (user_id, updated_at),
+  CONSTRAINT fk_projects_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS project_id BIGINT UNSIGNED NULL;
+ALTER TABLE conversations ADD INDEX IF NOT EXISTS idx_conv_project (project_id);

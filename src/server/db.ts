@@ -47,7 +47,7 @@ export function dbErrorResponse(err: unknown): { status: number; body: { error: 
     status: 503,
     body: {
       error:
-        "Database DSChat sedang tidak bisa dihubungi (timeout). Coba lagi beberapa detik lagi.",
+        "Database ChatDSC sedang tidak bisa dihubungi (timeout). Coba lagi beberapa detik lagi.",
     },
   };
 }

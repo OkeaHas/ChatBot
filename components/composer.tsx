@@ -1,7 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ArrowUp, BookOpen, Brain, Check, GitBranch, Globe, Plus, Square, Upload, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ArrowUp,
+  BookOpen,
+  Brain,
+  Check,
+  FileText,
+  GitBranch,
+  Globe,
+  Plus,
+  Square,
+  Upload,
+  X,
+} from "lucide-react";
 import AttachmentImage from "./attachment-image";
 import DocumentsDialog from "./documents-dialog";
 import GithubDialog from "./github-dialog";
@@ -18,7 +30,6 @@ interface Props {
   attachments: Attachment[];
   onAddFiles: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
-  onAddGithub: (url: string, name: string) => void;
   notice?: string | null;
   demo?: boolean;
   webSearch: boolean;
@@ -29,6 +40,45 @@ interface Props {
   onToggleRag: () => void;
 }
 
+function ToggleChip({
+  active,
+  onClick,
+  label,
+  title,
+  icon,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  title: string;
+  icon: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      title={title}
+      className={`inline-flex h-9 items-center gap-2 rounded-[10px] border px-3 text-[12.5px] transition-colors ${
+        active
+          ? "border-accent/70 bg-accent/12 font-medium text-ink"
+          : "border-line bg-surface text-muted hover:border-ink/25 hover:text-ink"
+      }`}
+    >
+      <span className={active ? "shrink-0 text-accent" : "shrink-0"} aria-hidden="true">
+        {icon}
+      </span>
+      <span>{label}</span>
+      <span
+        className={`grid shrink-0 place-items-center transition-opacity ${active ? "opacity-100" : "opacity-0"}`}
+        aria-hidden="true"
+      >
+        <Check size={14} strokeWidth={2.5} className="text-accent" />
+      </span>
+    </button>
+  );
+}
+
 export default function Composer({
   value,
   onChange,
@@ -36,11 +86,10 @@ export default function Composer({
   onStop,
   streaming,
   focusToken,
-  placeholder = "Tulis pesan ke DSChat",
+  placeholder = "Tulis pesan ke ChatDSC",
   attachments,
   onAddFiles,
   onRemoveAttachment,
-  onAddGithub,
   notice,
   demo = false,
   webSearch,
@@ -56,6 +105,7 @@ export default function Composer({
   const [menuOpen, setMenuOpen] = useState(false);
   const [githubOpen, setGithubOpen] = useState(false);
   const [docsOpen, setDocsOpen] = useState(false);
+  const [localNotice, setLocalNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const el = ref.current;
@@ -99,7 +149,16 @@ export default function Composer({
         <ul className="mb-2 flex flex-wrap gap-2" aria-label="Lampiran yang akan dikirim">
           {attachments.map((a) => (
             <li key={a.id} className="relative">
-              <AttachmentImage att={a} className="h-20 w-20 rounded-[10px] object-cover" />
+              {a.kind === "file" || (a.mime && !a.mime.startsWith("image/")) ? (
+                <span className="flex h-20 max-w-[220px] items-center gap-2 rounded-[10px] border border-line bg-surface px-3 text-[12.5px] text-ink">
+                  <FileText size={16} aria-hidden="true" className="shrink-0 text-muted" />
+                  <span className="truncate" title={a.name}>
+                    {a.name}
+                  </span>
+                </span>
+              ) : (
+                <AttachmentImage att={a} className="h-20 w-20 rounded-[10px] object-cover" />
+              )}
               <button
                 type="button"
                 onClick={() => onRemoveAttachment(a.id)}
@@ -145,10 +204,7 @@ export default function Composer({
                   className="flex h-11 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13.5px] text-ink transition-colors hover:bg-surface2"
                 >
                   <Upload size={15} aria-hidden="true" className="text-muted" />
-                  <span className="min-w-0 flex-1">
-                    Upload
-                    <span className="block text-[11.5px] text-muted">Gambar, maks 5 MB</span>
-                  </span>
+                  <span>Upload</span>
                 </button>
                 <button
                   type="button"
@@ -160,10 +216,7 @@ export default function Composer({
                   className="flex h-11 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13.5px] text-ink transition-colors hover:bg-surface2"
                 >
                   <GitBranch size={15} aria-hidden="true" className="text-muted" />
-                  <span className="min-w-0 flex-1">
-                    Add from GitHub
-                    <span className="block text-[11.5px] text-muted">Tempel link gambar</span>
-                  </span>
+                  <span>Add From GitHub</span>
                 </button>
                 <button
                   type="button"
@@ -175,10 +228,7 @@ export default function Composer({
                   className="flex h-11 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13.5px] text-ink transition-colors hover:bg-surface2"
                 >
                   <BookOpen size={15} aria-hidden="true" className="text-muted" />
-                  <span className="min-w-0 flex-1">
-                    Dokumen RAG
-                    <span className="block text-[11.5px] text-muted">Upload dokumen untuk dikutip</span>
-                  </span>
+                  <span>Dokumen</span>
                 </button>
               </div>
             )}
@@ -186,7 +236,6 @@ export default function Composer({
             <input
               ref={fileRef}
               type="file"
-              accept="image/*"
               multiple
               className="hidden"
               onChange={(e) => {
@@ -237,58 +286,34 @@ export default function Composer({
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-2 px-1" role="group" aria-label="Opsi jawaban">
-        <button
-          type="button"
+        <ToggleChip
+          active={webSearch}
           onClick={onToggleWebSearch}
-          aria-pressed={webSearch}
+          label="Web search"
           title={webSearch ? "Web search aktif" : "Aktifkan web search"}
-          className={`inline-flex h-8 items-center gap-2 rounded-[10px] border px-2.5 text-[12.5px] transition-colors ${
-            webSearch
-              ? "border-accent/50 bg-accent/10 text-ink"
-              : "border-line bg-surface text-muted hover:border-ink/25 hover:text-ink"
-          }`}
-        >
-          <Globe size={15} aria-hidden="true" className="shrink-0" />
-          <span>Web search</span>
-          {webSearch && <Check size={15} aria-hidden="true" strokeWidth={2.5} className="shrink-0 text-accent" />}
-        </button>
-        <button
-          type="button"
+          icon={<Globe size={15} strokeWidth={1.75} />}
+        />
+        <ToggleChip
+          active={memory}
           onClick={onToggleMemory}
-          aria-pressed={memory}
+          label="Memory"
           title={memory ? "Memory aktif" : "Aktifkan memory"}
-          className={`inline-flex h-8 items-center gap-2 rounded-[10px] border px-2.5 text-[12.5px] transition-colors ${
-            memory
-              ? "border-accent/50 bg-accent/10 text-ink"
-              : "border-line bg-surface text-muted hover:border-ink/25 hover:text-ink"
-          }`}
-        >
-          <Brain size={15} aria-hidden="true" className="shrink-0" />
-          <span>Memory</span>
-          {memory && <Check size={15} aria-hidden="true" strokeWidth={2.5} className="shrink-0 text-accent" />}
-        </button>
-        <button
-          type="button"
+          icon={<Brain size={15} strokeWidth={1.75} />}
+        />
+        <ToggleChip
+          active={rag}
           onClick={onToggleRag}
-          aria-pressed={rag}
+          label="Dokumen"
           title={rag ? "Dokumen RAG aktif" : "Aktifkan dokumen RAG"}
-          className={`inline-flex h-8 items-center gap-2 rounded-[10px] border px-2.5 text-[12.5px] transition-colors ${
-            rag
-              ? "border-accent/50 bg-accent/10 text-ink"
-              : "border-line bg-surface text-muted hover:border-ink/25 hover:text-ink"
-          }`}
-        >
-          <BookOpen size={15} aria-hidden="true" className="shrink-0" />
-          <span>Dokumen</span>
-          {rag && <Check size={15} aria-hidden="true" strokeWidth={2.5} className="shrink-0 text-accent" />}
-        </button>
+          icon={<BookOpen size={15} strokeWidth={1.75} />}
+        />
       </div>
 
       <DocumentsDialog open={docsOpen} onClose={() => setDocsOpen(false)} />
 
-      {notice && (
+      {(localNotice ?? notice) && (
         <p className="mt-2 px-1 text-[12px] text-ink" role="status">
-          {notice}
+          {localNotice ?? notice}
         </p>
       )}
 
@@ -300,8 +325,8 @@ export default function Composer({
       <GithubDialog
         open={githubOpen}
         onClose={() => setGithubOpen(false)}
-        onAdd={(url, name) => {
-          onAddGithub(url, name);
+        onDone={(message) => {
+          setLocalNotice(message);
           setGithubOpen(false);
         }}
       />

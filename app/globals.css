@@ -103,7 +103,9 @@ body {
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family:
+    var(--font-sans), ui-sans-serif, system-ui, "Apple Color Emoji", "Segoe UI Emoji",
+    "Noto Color Emoji", "Android Emoji", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -174,6 +176,7 @@ button:disabled {
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 2px;
+  word-break: break-word;
 }
 .prose-chat blockquote {
   border-left: 2px solid var(--border);

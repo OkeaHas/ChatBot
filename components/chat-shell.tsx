@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FolderKanban } from "lucide-react";
 import Composer from "./composer";
 import CommandPalette from "./command-palette";
 import Header from "./header";
 import MessageList from "./message-list";
+import ProjectsDialog, { type ProjectItem } from "./projects-dialog";
 import Sidebar from "./sidebar";
 import { DEFAULT_MODEL_ID } from "@/lib/models";
 import { deleteAttachmentBlob, saveAttachmentBlob } from "@/lib/attachments-db";
@@ -27,8 +29,6 @@ const SUGGESTIONS = [
   "Rundown seminar 3 jam untuk 60 peserta",
   "Bedakan props dan state di React",
 ];
-
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 function uid(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
@@ -62,6 +62,7 @@ interface ChatStreamBody {
   webSearch?: boolean;
   memory?: boolean;
   rag?: boolean;
+  projectId?: number;
 }
 
 export default function ChatShell() {
@@ -88,6 +89,9 @@ export default function ChatShell() {
 
   const [theme, setTheme] = useState<Theme>("light");
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [activeProject, setActiveProject] = useState<ProjectItem | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [defaultModelId, setDefaultModelId] = useState(DEFAULT_MODEL_ID);
@@ -124,14 +128,16 @@ export default function ChatShell() {
         if (me.notice) bannerParts.push(me.notice);
         setBanner(bannerParts.length > 0 ? bannerParts.join(" ") : null);
 
-        const [modelRes, convRes] = await Promise.all([
+        const [modelRes, convRes, projRes] = await Promise.all([
           apiJson<ModelsResponse>("/api/models").catch(() => ({ models: [], aiConfigured: me.aiConfigured })),
           apiJson<{ conversations: ApiConvDTO[] }>("/api/conversations").catch(() => ({ conversations: [] })),
+          apiJson<{ projects?: ProjectItem[] }>("/api/projects").catch(() => ({ projects: [] })),
         ]);
         if (cancelled) return;
         loadedModels = modelRes.models;
         setModels(modelRes.models);
         setConversations(convRes.conversations.map(toConversation));
+        setProjects(projRes.projects ?? []);
       } catch {
         // 401 sudah diarahkan ke /login oleh apiJson
       }
@@ -177,6 +183,12 @@ export default function ChatShell() {
     try {
       const res = await apiJson<{ conversations: ApiConvDTO[] }>("/api/conversations");
       setConversations(res.conversations.map(toConversation));
+    } catch {
+      // biarkan daftar lama
+    }
+    try {
+      const proj = await apiJson<{ projects?: ProjectItem[] }>("/api/projects");
+      if (proj.projects) setProjects(proj.projects);
     } catch {
       // biarkan daftar lama
     }
@@ -326,9 +338,27 @@ export default function ChatShell() {
     setPendingAttachments([]);
     setAttachmentNotice(null);
     setChatError(null);
+    setActiveProject(null);
     setMobileSidebarOpen(false);
     setFocusToken((t) => t + 1);
   }, [setActive, stopStreaming]);
+
+  const newChatInProject = useCallback(
+    (project: ProjectItem) => {
+      stopStreaming();
+      setActive(null);
+      setMessages([]);
+      setInput("");
+      setPendingAttachments([]);
+      setAttachmentNotice(null);
+      setChatError(null);
+      setActiveProject(project);
+      setDraftSys(project.instruksi ?? "");
+      setMobileSidebarOpen(false);
+      setFocusToken((t) => t + 1);
+    },
+    [setActive, stopStreaming],
+  );
 
   const selectConversation = useCallback(
     async (id: string) => {
@@ -345,11 +375,13 @@ export default function ChatShell() {
         );
         setActive(toConversation(detail.conversation));
         setMessages(detail.messages.map(toMessage));
+        const pid = detail.conversation.projectId;
+        setActiveProject(pid ? (projects.find((p) => String(p.id) === pid) ?? null) : null);
       } catch (err) {
         setChatError(err instanceof Error ? err.message : "Gagal memuat percakapan.");
       }
     },
-    [setActive, stopStreaming],
+    [setActive, stopStreaming, projects],
   );
 
   const deleteConversation = useCallback(
@@ -399,59 +431,70 @@ export default function ChatShell() {
   }, [refreshList]);
 
   const addFiles = useCallback(async (files: File[]) => {
-    const images = files.filter((f) => f.type.startsWith("image/"));
-    if (images.length === 0) {
-      setAttachmentNotice("Hanya gambar yang bisa dilampirkan untuk sekarang.");
-      return;
-    }
-    const accepted = images.filter((f) => f.size <= MAX_IMAGE_BYTES);
-    const tooBig = images.filter((f) => f.size > MAX_IMAGE_BYTES);
-    if (accepted.length === 0) {
-      setAttachmentNotice(
-        `Gambar lebih dari 5 MB tidak bisa dilampirkan: ${tooBig.map((f) => f.name).join(", ")}.`,
-      );
-      return;
-    }
-    const notes: string[] = [];
-    if (tooBig.length > 0) {
-      notes.push(`Dilewati karena lebih dari 5 MB: ${tooBig.map((f) => f.name).join(", ")}.`);
-    }
-    if (images.length < files.length) notes.push("File selain gambar dilewati.");
-    setAttachmentNotice(notes.length > 0 ? notes.join(" ") : null);
-
+    if (files.length === 0) return;
     const added: Attachment[] = [];
-    for (const f of accepted) {
+    const notes: string[] = [];
+
+    for (const f of files) {
       const id = uid();
+      if (f.type.startsWith("image/")) {
+        try {
+          await saveAttachmentBlob(id, f);
+          const dims = await readImageSize(f);
+          added.push({
+            id,
+            name: f.name,
+            mime: f.type || "image/*",
+            size: f.size,
+            source: "upload",
+            kind: "image",
+            width: dims.width,
+            height: dims.height,
+          });
+        } catch {
+          notes.push(`Gagal menyimpan gambar ${f.name} di browser.`);
+        }
+        continue;
+      }
+
       try {
-        await saveAttachmentBlob(id, f);
-        const dims = await readImageSize(f);
+        const form = new FormData();
+        form.append("file", f);
+        const res = await fetch("/api/attachments", { method: "POST", body: form });
+        const data = (await res.json()) as {
+          name?: string;
+          mime?: string;
+          size?: number;
+          text?: string;
+          truncated?: boolean;
+          error?: string;
+        };
+        if (!res.ok || typeof data.text !== "string") {
+          notes.push(data.error ?? `Gagal membaca ${f.name}.`);
+          continue;
+        }
         added.push({
           id,
-          name: f.name,
-          mime: f.type || "image/*",
-          size: f.size,
+          name: data.name ?? f.name,
+          mime: data.mime ?? (f.type || "application/octet-stream"),
+          size: data.size ?? f.size,
           source: "upload",
-          width: dims.width,
-          height: dims.height,
+          kind: "file",
+          text: data.text,
         });
+        if (data.truncated) notes.push(`Teks ${f.name} dipotong ke 20.000 karakter.`);
       } catch {
-        setAttachmentNotice("Gagal menyimpan gambar di browser (IndexedDB).");
+        notes.push(`Gagal mengunggah ${f.name}.`);
       }
     }
+
     if (added.length > 0) setPendingAttachments((prev) => [...prev, ...added]);
+    setAttachmentNotice(notes.length > 0 ? notes.join(" ") : null);
   }, []);
 
   const removeAttachment = useCallback((id: string) => {
     void deleteAttachmentBlob(id).catch(() => {});
     setPendingAttachments((prev) => prev.filter((a) => a.id !== id));
-  }, []);
-
-  const addGithubAttachment = useCallback((url: string, name: string) => {
-    setPendingAttachments((prev) => [
-      ...prev,
-      { id: uid(), name, mime: "image/*", size: 0, source: "github", url },
-    ]);
-    setAttachmentNotice(null);
   }, []);
 
   const sendMessage = useCallback(() => {
@@ -495,6 +538,7 @@ export default function ChatShell() {
         systemPrompt: draftSys,
         temperature: draftTemp,
         pinned: false,
+        projectId: activeProject ? String(activeProject.id) : null,
         createdAt: now,
         updatedAt: now,
       };
@@ -515,7 +559,13 @@ export default function ChatShell() {
       webSearch,
       memory,
       rag,
-      ...(activeConv ? {} : { systemPrompt: draftSys, temperature: draftTemp }),
+      ...(activeConv
+        ? {}
+        : {
+            systemPrompt: draftSys || activeProject?.instruksi || "",
+            temperature: draftTemp,
+            projectId: activeProject?.id,
+          }),
     };
 
     void runChat(body, tempAssistantId, activeConv?.id ?? null);
@@ -532,6 +582,7 @@ export default function ChatShell() {
     webSearch,
     memory,
     rag,
+    activeProject,
   ]);
 
   const regenerate = useCallback(() => {
@@ -662,7 +713,7 @@ export default function ChatShell() {
   if (!ready) {
     return (
       <main className="grid h-full place-items-center px-6 text-center">
-        <p className="text-[13.5px] text-muted">Menyiapkan DSChat...</p>
+        <p className="text-[13.5px] text-muted">Menyiapkan ChatDSC...</p>
       </main>
     );
   }
@@ -682,6 +733,7 @@ export default function ChatShell() {
           mobile={false}
           onToggleCollapse={() => setCollapsed((v) => !v)}
           onNewChat={newChat}
+          onOpenProjects={() => setProjectsOpen(true)}
           onSelect={selectConversation}
           onDelete={deleteConversation}
           onTogglePin={togglePin}
@@ -712,6 +764,10 @@ export default function ChatShell() {
               mobile
               onToggleCollapse={() => setCollapsed((v) => !v)}
               onNewChat={newChat}
+              onOpenProjects={() => {
+                setMobileSidebarOpen(false);
+                setProjectsOpen(true);
+              }}
               onSelect={selectConversation}
               onDelete={deleteConversation}
               onTogglePin={togglePin}
@@ -755,6 +811,20 @@ export default function ChatShell() {
           </div>
         )}
 
+        {activeProject && (
+          <div className="mx-auto w-full max-w-3xl px-3 pt-3 sm:px-5">
+            <button
+              type="button"
+              onClick={() => setProjectsOpen(true)}
+              className="inline-flex items-center gap-2 rounded-[10px] border border-accent/40 bg-accent/10 px-2.5 py-1 text-[12px] text-ink transition-colors hover:border-accent"
+              title="Buka Projects"
+            >
+              <FolderKanban size={13} aria-hidden="true" className="text-accent" />
+              Proyek: {activeProject.nama}
+            </button>
+          </div>
+        )}
+
         {activeConv ? (
           <>
             {chatError && (
@@ -776,7 +846,7 @@ export default function ChatShell() {
                 Halo{user?.nama ? `, ${user.nama}` : ""}, mau kerjakan apa?
               </h2>
               <p className="mt-2 max-w-xl text-[14.5px] leading-relaxed text-muted">
-                DSChat memakai model dari 9router. Pilih model di kanan atas, atau langsung tulis
+                ChatDSC memakai model dari 9router. Pilih model di kanan atas, atau langsung tulis
                 pesan di bawah.
               </p>
               <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
@@ -796,7 +866,7 @@ export default function ChatShell() {
               </div>
               <p className="mt-4 text-[12px] text-muted">
                 {aiConfigured
-                  ? "Tersambung ke gateway AI. Riwayat tersimpan di database DSChat."
+                  ? "Tersambung ke gateway AI. Riwayat tersimpan di database ChatDSC."
                   : "Mode demo: AI gateway belum dikonfigurasi, balasan masih simulasi."}
               </p>
             </div>
@@ -810,11 +880,10 @@ export default function ChatShell() {
           onStop={stopStreaming}
           streaming={streaming}
           focusToken={focusToken}
-          placeholder={activeConv ? "Lanjutkan percakapan" : "Tulis pesan ke DSChat"}
+          placeholder={activeConv ? "Lanjutkan percakapan" : "Tulis pesan ke ChatDSC"}
           attachments={pendingAttachments}
           onAddFiles={addFiles}
           onRemoveAttachment={removeAttachment}
-          onAddGithub={addGithubAttachment}
           notice={searchNotice ?? attachmentNotice}
           demo={!aiConfigured}
           webSearch={webSearch}
@@ -825,6 +894,16 @@ export default function ChatShell() {
           onToggleRag={() => setRag((v) => !v)}
         />
       </main>
+
+      <ProjectsDialog
+        open={projectsOpen}
+        onClose={() => setProjectsOpen(false)}
+        projects={projects}
+        onProjectsChange={setProjects}
+        conversations={conversations}
+        onNewChatInProject={newChatInProject}
+        onOpenChat={selectConversation}
+      />
 
       <CommandPalette
         open={paletteOpen}

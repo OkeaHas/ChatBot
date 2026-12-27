@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, RotateCcw } from "lucide-react";
+import { Check, Copy, FileText, RotateCcw } from "lucide-react";
 import { copyText } from "@/lib/clipboard";
 import MarkdownMessage from "./markdown";
 import AttachmentImage from "./attachment-image";
@@ -79,10 +79,19 @@ export default function MessageList({ messages, onRegenerate, streaming }: Props
                   <ul className="flex max-w-[88%] flex-wrap justify-end gap-2" aria-label="Lampiran pesan">
                     {m.attachments.map((a) => (
                       <li key={a.id}>
-                        <AttachmentImage
-                          att={a}
-                          className="h-auto max-h-64 w-auto max-w-[280px] rounded-[12px] border border-line"
-                        />
+                        {a.kind === "file" || (a.mime && !a.mime.startsWith("image/")) ? (
+                          <span className="flex items-center gap-2 rounded-[10px] border border-line bg-surface px-3 py-2 text-[12.5px] text-ink">
+                            <FileText size={15} aria-hidden="true" className="shrink-0 text-muted" />
+                            <span className="max-w-[220px] truncate" title={a.name}>
+                              {a.name}
+                            </span>
+                          </span>
+                        ) : (
+                          <AttachmentImage
+                            att={a}
+                            className="h-auto max-h-64 w-auto max-w-[280px] rounded-[12px] border border-line"
+                          />
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -105,7 +114,7 @@ export default function MessageList({ messages, onRegenerate, streaming }: Props
             >
               <header className="mb-2 flex items-center justify-between gap-3">
                 <span className="text-[12px] text-muted">
-                  DSChat{m.model ? ` / ${m.model}` : ""} · {timeLabel(m.createdAt)}
+                  ChatDSC{m.model ? ` / ${m.model}` : ""} · {timeLabel(m.createdAt)}
                 </span>
                 <div className="flex items-center gap-1">
                   {m.content.length > 0 && <CopyButton content={m.content} />}

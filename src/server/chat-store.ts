@@ -8,6 +8,7 @@ export interface ConvDTO {
   systemPrompt: string;
   temperature: number;
   pinned: boolean;
+  projectId: string | null;
   createdAt: number;
   updatedAt: number;
   messageCount: number;
@@ -31,6 +32,7 @@ interface ConvRow {
   system_prompt: string | null;
   temperature: string | number;
   pinned: number;
+  project_id?: number | null;
   created_at: string;
   updated_at: string;
   message_count?: number;
@@ -71,6 +73,7 @@ function convDTO(r: ConvRow): ConvDTO {
     systemPrompt: r.system_prompt ?? "",
     temperature: Number(r.temperature),
     pinned: Boolean(r.pinned),
+    projectId: r.project_id ? String(r.project_id) : null,
     createdAt: toMs(r.created_at),
     updatedAt: toMs(r.updated_at),
     messageCount: r.message_count ?? 0,
@@ -91,7 +94,7 @@ function msgDTO(r: MsgRow): MsgDTO {
 }
 
 const CONV_SELECT = `SELECT c.id, c.title, c.model_id, c.system_prompt, c.temperature, c.pinned,
-  c.created_at, c.updated_at,
+  c.project_id, c.created_at, c.updated_at,
   (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count
   FROM conversations c`;
 
@@ -122,12 +125,19 @@ export async function listMessages(convId: number): Promise<MsgDTO[]> {
 
 export async function createConversation(
   userId: number,
-  data: { title: string; modelId: string; systemPrompt: string; temperature: number },
+  data: { title: string; modelId: string; systemPrompt: string; temperature: number; projectId?: number | null },
 ): Promise<number> {
   const res = await exec(
-    `INSERT INTO conversations (user_id, title, model_id, system_prompt, temperature)
-     VALUES (?, ?, ?, ?, ?)`,
-    [userId, data.title.slice(0, 200), data.modelId.slice(0, 128), data.systemPrompt, data.temperature],
+    `INSERT INTO conversations (user_id, title, model_id, system_prompt, temperature, project_id)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [
+      userId,
+      data.title.slice(0, 200),
+      data.modelId.slice(0, 128),
+      data.systemPrompt,
+      data.temperature,
+      data.projectId ?? null,
+    ],
   );
   return res.insertId;
 }
@@ -142,6 +152,7 @@ export async function updateConversation(
     systemPrompt?: string;
     temperature?: number;
     archived?: boolean;
+    projectId?: number | null;
   },
 ): Promise<boolean> {
   const sets: string[] = [];
@@ -169,6 +180,10 @@ export async function updateConversation(
   if (patch.archived !== undefined) {
     sets.push("archived = ?");
     params.push(patch.archived ? 1 : 0);
+  }
+  if (patch.projectId !== undefined) {
+    sets.push("project_id = ?");
+    params.push(patch.projectId ?? null);
   }
   if (sets.length === 0) return false;
   sets.push("updated_at = NOW()");

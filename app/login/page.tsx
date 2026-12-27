@@ -50,7 +50,7 @@ export default function LoginPage() {
             className="h-9 w-9 shrink-0 rounded-[8px] object-contain"
           />
           <div>
-            <h1 className="text-[16px] font-semibold tracking-tight text-ink">Masuk ke DSChat</h1>
+            <h1 className="text-[16px] font-extrabold tracking-tight text-ink">Masuk ke ChatDSC</h1>
             <p className="text-[12px] text-muted">Ruang kerja AI Developer Student Club</p>
           </div>
         </div>

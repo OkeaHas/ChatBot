@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
+  FolderKanban,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -23,6 +24,7 @@ interface Props {
   mobile: boolean;
   onToggleCollapse: () => void;
   onNewChat: () => void;
+  onOpenProjects: () => void;
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
   onTogglePin: (id: string) => void;
@@ -59,6 +61,7 @@ export default function Sidebar({
   mobile,
   onToggleCollapse,
   onNewChat,
+  onOpenProjects,
   onSelect,
   onDelete,
   onTogglePin,
@@ -119,6 +122,15 @@ export default function Sidebar({
         </button>
         <button
           type="button"
+          onClick={onOpenProjects}
+          aria-label="Projects"
+          title="Projects"
+          className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-line bg-surface text-muted transition-colors hover:border-ink/25 hover:text-ink"
+        >
+          <FolderKanban size={18} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
           onClick={onToggleCollapse}
           aria-label="Lebarkan sidebar"
           aria-expanded={false}
@@ -164,7 +176,7 @@ export default function Sidebar({
             height={32}
             className="h-8 w-8 shrink-0 rounded-[8px] object-contain"
           />
-          <span className="truncate text-[15px] font-semibold tracking-tight">DSChat</span>
+          <span className="truncate text-[15.5px] font-extrabold tracking-tight">ChatDSC</span>
         </div>
         {mobile ? (
           <button
@@ -197,6 +209,14 @@ export default function Sidebar({
         >
           <Plus size={17} aria-hidden="true" />
           Percakapan baru
+        </button>
+        <button
+          type="button"
+          onClick={onOpenProjects}
+          className="mt-2 flex h-10 w-full items-center gap-2 rounded-[10px] border border-line bg-surface px-3 text-[13.5px] text-ink transition-colors hover:bg-surface2"
+        >
+          <FolderKanban size={16} aria-hidden="true" className="text-muted" />
+          Projects
         </button>
       </div>
 

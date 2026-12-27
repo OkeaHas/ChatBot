@@ -53,11 +53,11 @@ const DOC_REPLY = `Format ringkas yang biasa dipakai:
 
 Kalau ada dokumen acuan dari pengurus, tempel bagian yang relevan, nanti saya samakan strukturnya.`;
 
-const GENERAL_REPLY = `Siap. Ini balasan demo dari antarmuka DSChat, jadi isinya belum datang dari model sungguhan.
+const GENERAL_REPLY = `Siap. Ini balasan demo dari antarmuka ChatDSC, jadi isinya belum datang dari model sungguhan.
 
 Yang sudah jalan di tampilan ini:
 
-- Riwayat percakapan tersimpan di database DSChat.
+- Riwayat percakapan tersimpan di database ChatDSC.
 - Streaming token dengan tombol **Stop**.
 - Pilih model, atur system prompt dan temperature.
 - Markdown lengkap dengan blok kode dan tombol salin.

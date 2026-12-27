@@ -15,7 +15,7 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "DSChat",
+  title: "ChatDSC",
   description: "Ruang kerja AI internal Developer Student Club",
 };
 
